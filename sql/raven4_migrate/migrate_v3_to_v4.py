@@ -268,6 +268,32 @@ def model_assessment_type(model_id):
     return None
 
 
+# AQR3 SPO_03 SamplingPointReferenceId: SPOref_<StationEoICode>_<PollutantId as 4 digits>_<n>,
+# fully mandatory, varchar(32), ordering index at most 2 characters. The same rule as
+# core/eea/id_generator.py's generate_sampling_point_reference_id, which this script cannot
+# import (the migrate-wizard image ships sql/ only); tests/unit/test_migrate_spo_reference.py
+# keeps the two in step. Until 2026-11-30 this wrote the pollutant as 5 digits, which a fresh
+# migration kept because schema.sql records migration 034's backfill as already applied.
+SPO_REF_MAX_LEN = 32
+SPO_REF_INDEX_MAX = 99
+
+
+def spo_reference_id(station_eoi_code, pollutant_id, index):
+    """SamplingPointReferenceId for a migrated sampling point, or None when none can be formed.
+
+    None for no EoI code or pollutant, an EoI code holding the "_" separator, an index past
+    99, or a result over 32 characters -- the API then generates or leaves it as for any
+    point it cannot reference, rather than storing one EEA's format check rejects.
+    """
+    eoi = str(station_eoi_code or '').strip()
+    if not eoi or '_' in eoi or not pollutant_id or int(pollutant_id) <= 0:
+        return None
+    if not 1 <= int(index) <= SPO_REF_INDEX_MAX:
+        return None
+    ref = f'SPOref_{eoi}_{int(pollutant_id):04d}_{int(index)}'
+    return ref if len(ref) <= SPO_REF_MAX_LEN else None
+
+
 def extract_pollutant_id_from_uri(uri):
     """Extract numeric ID from pollutant URI with mapping for deprecated IDs
     
@@ -1221,16 +1247,14 @@ class Migration:
             if sampling_point_category_id:
                 sampling_point_category_id = sampling_point_category_id.lower()
 
-            # Generate sampling_point_reference_id (AQR3 SPO_03): SPOref_[EOI]_[POLLUTANT_ID]_[N]
-            # e.g., SPOref_NO0042A_00005_1
+            # AQR3 SPO_03 SamplingPointReferenceId, e.g. SPOref_NO0042A_0005_1 (see
+            # spo_reference_id). Numbered per station and pollutant in sampling point order.
+            sampling_point_reference_id = None
             if station_eoi_code and pollutant_id:
-                ref_key = f"{station_eoi_code}_{pollutant_id:05d}"
+                ref_key = (str(station_eoi_code).strip(), int(pollutant_id))
                 spo_ref_counters[ref_key] = spo_ref_counters.get(ref_key, 0) + 1
-                sampling_point_reference_id = f"SPOref_{station_eoi_code}_{pollutant_id:05d}_{spo_ref_counters[ref_key]}"
-                # Truncate to 32 chars if needed
-                sampling_point_reference_id = sampling_point_reference_id[:32]
-            else:
-                sampling_point_reference_id = None
+                sampling_point_reference_id = spo_reference_id(
+                    station_eoi_code, pollutant_id, spo_ref_counters[ref_key])
 
             # aq/pollutant and aq/meteoparameter share one id space (see migration 017),
             # so a meteoparameter keeps a perfectly valid pollutant_id and its EEA
