@@ -1,3 +1,4 @@
+import { YES_NO_NA, yesNoNaLabel } from "../../../helpers/yesNoNa.js";
 import { HELP } from "./help.js";
 
 const pageOptions = (lookups) => ({
@@ -24,7 +25,7 @@ const pageOptions = (lookups) => ({
     // mandatory column. Per-period overrides live in the Locations dialog.
     { type: "eeaDatetime", label: "Active From", prop: "from_time", ...HELP.from_time, required: false, default: null, enableInEdit: true, showInGrid: true },
     { type: "eeaDatetime", label: "Active To", prop: "to_time", ...HELP.to_time, required: false, default: null, enableInEdit: true, showInGrid: false },
-    { type: "checkbox", label: "Hotspot", prop: "hotspot", ...HELP.hotspot, required: false, default: false, enableInEdit: true, showInGrid: false },
+    { type: "lookup", label: "Hotspot", prop_id: "hotspot", prop: "hotspot", lookup: "yes_no_na", ...HELP.hotspot, required: true, default: "N", enableInEdit: true, showInGrid: false, val_func: (r) => yesNoNaLabel(r.hotspot) },
     { type: "text", label: "Logger Id", prop: "logger_id", placeholder: "str: Logger id for push functionality", required: false, default: null, enableInEdit: true, showInGrid: false },
     { type: "checkbox", label: "Daily Check", prop: "daily_check", required: false, default: false, enableInEdit: true, showInGrid: false },
     // Both of these were required until 4.502.22. A series whose component has no
@@ -33,7 +34,7 @@ const pageOptions = (lookups) => ({
     { type: "checkbox", label: "EEA Reporting", prop: "report_to_eea", ...HELP.report_to_eea, required: false, default: true, enableInEdit: true, showInGrid: true },
     { type: "lookup", label: "Pollutant", prop_id: "pollutant_id", prop: "pollutant", ...HELP.pollutant, required: false, lookup: "pollutants", default: null, enableInEdit: true, showInGrid: true }
   ],
-  lookups: lookups
+  lookups: { ...lookups, yes_no_na: YES_NO_NA }
 });
 
 export default pageOptions;

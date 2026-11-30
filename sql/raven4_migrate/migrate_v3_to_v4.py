@@ -1125,7 +1125,7 @@ class Migration:
                 VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 ON CONFLICT (id) DO NOTHING
             """, (id_val, eoi, name, station_national_code, lat, lon, alt, 
-                  False, station_area_id, None, network_id))  # document_id = NULL
+                  'N', station_area_id, None, network_id))  # supersite Y/N/X (036); document_id = NULL
         
         self.stats['stations'] = len(rows)
         log(f"   ✓ {len(rows)} rows")
@@ -1631,7 +1631,7 @@ class Migration:
                                    zone_category_id, zone_type_id)
                 VALUES (%s, %s, %s, %s, %s, %s, %s)
                 ON CONFLICT (id) DO NOTHING
-            """, (id_val, code, name, geom, area, None, zone_type_id))
+            """, (id_val, code, name, geom, area, 'aqzone', zone_type_id))  # ARZ_06: v3 zones are AQ zones
         
         self.stats['zones'] = len(rows)
         log(f"   ✓ {len(rows)} rows")
@@ -1688,7 +1688,7 @@ class Migration:
                     ON CONFLICT (id) DO NOTHING
                 """, (
                     row_dict['id'],
-                    False,  # fixed_measurement_reduction (ARZ_15): not recorded in v3
+                    'N',  # fixed_measurement_reduction (ARZ_15, Y/N/X since 036): not recorded in v3
                     None,  # zone_resident_population_year (ARZ_16)
                     None,  # zone_resident_population (ARZ_17)
                     row_dict.get('thresholdclassificationyear'),  # classification_year

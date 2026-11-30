@@ -13,6 +13,7 @@ fields. Both go through core.eea.id_generator.
 from typing import Optional
 
 from core.base_model import RavenBaseModel
+from core.reporting.aqr3.yesno import YesNoNA
 
 
 class AssessmentRegimeModel(RavenBaseModel):
@@ -26,7 +27,7 @@ class AssessmentRegimeModel(RavenBaseModel):
     reporting_metric_id: Optional[str] = None           # ARZ_12
     assessment_threshold_exceedance_id: Optional[str] = None   # ARZ_13
     postponement_year: Optional[int] = None             # ARZ_14
-    fixed_measurement_reduction: Optional[bool] = False  # ARZ_15
+    fixed_measurement_reduction: YesNoNA = 'N'          # ARZ_15: Y, N or X
     zone_resident_population_year: Optional[int] = None  # ARZ_16
     zone_resident_population: Optional[int] = None      # ARZ_17
     classification_year: Optional[int] = None           # ARZ_18

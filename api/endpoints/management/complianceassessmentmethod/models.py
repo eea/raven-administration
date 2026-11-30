@@ -7,6 +7,7 @@ address the row rather than to be rewritten.
 from typing import Optional
 
 from core.base_model import RavenBaseModel
+from core.reporting.aqr3.yesno import YesNoNA
 
 
 class ComplianceKey(RavenBaseModel):
@@ -30,13 +31,13 @@ class ComplianceValues(RavenBaseModel):
     is AQR3's retraction flag, the second is how an operator says a regime holds more
     than one compliance situation. `srs_id` is not computable either.
     """
-    is_exceedance: Optional[bool] = None
+    is_exceedance: YesNoNA = None      # CAM_08: Y, N, X (not applicable); None = unknown
     data_coverage: Optional[float] = None
     pollution_level: Optional[float] = None
     pollution_level_adjusted: Optional[float] = None
     relative_uncertainty_limit: Optional[float] = None
     assessment_mqi: Optional[float] = None
-    correction_flag: Optional[bool] = None
+    correction_flag: YesNoNA = None    # CAM_14: Y, N or X
     preliminary_reason_id: Optional[str] = None
     # CAM_16. Not a figure the evaluation will ever supply: SRS_02 names a spatial area
     # an operator uploads, and SRS_06 points from that area at the model which assessed

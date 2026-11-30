@@ -3,6 +3,8 @@ from werkzeug.exceptions import BadRequest
 from core.jwt_ext_custom import jwt_required_with_management_claim
 from core.data.csv_import import csv_response, import_rows, read_csv_rows
 from core.database import CursorFromPool
+from core.eea.id_generator import (EEAIDGenerator, IdentifierError, SEP, SRS_INDEX_MAX,
+                                   validate_identifier)
 from core.reporting.aqr3.attachments import AttachmentReferenceError, validate_reference
 from core.reporting.aqr3.grid import GridError, points_to_inspire_grid, validate_resolution
 from .models import SpatialRepresentativenessModel, SrImportModel, DeleteModel
@@ -209,10 +211,120 @@ def get_lookups():
         """)
         assessmentmethods = cursor.fetchall()
 
+        # The parts of a generated SRSId (see generate_srs_id below).
+        cursor.execute("SELECT id AS value, id || COALESCE(' - ' || name, '') AS label "
+                       "FROM zones ORDER BY id")
+        zones = cursor.fetchall()
+        cursor.execute("""
+            SELECT p.id AS value, COALESCE(NULLIF(p.notation, ''), p.label) AS label
+            FROM eea_pollutants p
+            WHERE p.id IN (SELECT pollutant_id FROM assessment_regimes)
+            ORDER BY LOWER(COALESCE(NULLIF(p.notation, ''), p.label))
+        """)
+        pollutants = cursor.fetchall()
+        cursor.execute("""
+            SELECT sp.id AS value,
+                   sp.id || COALESCE(' - ' || st.name, '')
+                         || COALESCE(' - ' || NULLIF(p.notation, ''), '') AS label
+            FROM sampling_points sp
+            LEFT JOIN stations st ON st.id = sp.station_id
+            LEFT JOIN eea_pollutants p ON p.id = sp.pollutant_id
+            ORDER BY st.name, sp.id
+        """)
+        samplingpoints = cursor.fetchall()
+        cursor.execute("""
+            SELECT id AS value, COALESCE(NULLIF(notation, ''), id) AS label
+            FROM eea_reportingmetrics ORDER BY LOWER(COALESCE(NULLIF(notation, ''), id))
+        """)
+        reportingmetrics = cursor.fetchall()
+
     return jsonify({"applications": applications,
                     "spatialresolutions": spatialresolutions,
                     "resultencodings": resultencodings,
-                    "assessmentmethods": assessmentmethods})
+                    "assessmentmethods": assessmentmethods,
+                    "zones": zones,
+                    "pollutants": pollutants,
+                    "samplingpoints": samplingpoints,
+                    "reportingmetrics": reportingmetrics})
+
+
+SRS_ID_FORMATS = ('SRS_<ZoneId>_<PollutantId>_<ReportingMetric>_<ReportingYear>_<n> for an '
+                  'area a model defined (e.g. SRS_ZON_DU000A_0005_aMean_2024_1), or '
+                  'SRS_<AssessmentMethodId>_<ReportingMetric>_<ReportingYear>_<n> for a '
+                  'sampling point (e.g. SRS_SPO_DUST0003_0008_100_aMean_2024_1)')
+
+
+def _srs_parts(cursor, data):
+    """(subject, metric notation, year) from a generate request, as a BadRequest when
+    a part is missing or unknown."""
+    metric_id = data.get('reporting_metric_id')
+    year = data.get('reporting_year')
+    if not metric_id or not year:
+        raise BadRequest('A reporting metric and a reporting year are required to '
+                         'generate the SRS Id.')
+    cursor.execute("SELECT COALESCE(NULLIF(notation, ''), id) AS notation "
+                   "FROM eea_reportingmetrics WHERE id = %s", (metric_id,))
+    row = cursor.fetchone()
+    if row is None:
+        raise BadRequest(f'Unknown reporting metric {metric_id!r}.')
+    metric = row['notation']
+
+    if data.get('sampling_point_id'):
+        cursor.execute("SELECT id FROM sampling_points WHERE id = %s",
+                       (str(data['sampling_point_id']),))
+        point = cursor.fetchone()
+        if point is None:
+            raise BadRequest(f"Unknown sampling point {data['sampling_point_id']!r}.")
+        subject = point['id']
+    elif data.get('zone_id') and data.get('pollutant_id'):
+        try:
+            subject = EEAIDGenerator.srs_subject_for_model(data['zone_id'],
+                                                          data['pollutant_id'])
+        except (IdentifierError, ValueError) as e:
+            raise BadRequest(str(e))
+    else:
+        raise BadRequest('Give either a sampling point, or a zone and a pollutant (for an '
+                         'area a model defined), to generate the SRS Id.')
+    try:
+        return subject, metric, int(year)
+    except (TypeError, ValueError):
+        raise BadRequest(f'Reporting year {year!r} is not a year.')
+
+
+def next_srs_id(cursor, subject, metric, year, current=None):
+    """The SRSId for these parts with the lowest free ordering index.
+
+    `current` is the area's present SRSId: if it already has these parts it is kept,
+    so generating again for an area that is already right does not renumber it.
+    """
+    stem = SEP.join(['SRS', str(subject), str(metric), str(year)])
+    if current and current.rsplit(SEP, 1)[0] == stem:
+        return current
+    cursor.execute("SELECT DISTINCT srs_id FROM spatial_representativeness "
+                   "WHERE srs_id LIKE %s", (stem.replace('_', r'\_') + r'\_%',))
+    used = {r['srs_id'].rsplit(SEP, 1)[1] for r in cursor.fetchall()}
+    index = next((n for n in range(1, SRS_INDEX_MAX + 1) if str(n) not in used), None)
+    if index is None:
+        raise BadRequest(f'All {SRS_INDEX_MAX} ordering indexes of {stem}_<n> are taken.')
+    try:
+        return EEAIDGenerator.generate_srs_id(subject, metric, year, index)
+    except IdentifierError as e:
+        raise BadRequest(str(e))
+
+
+@sr_endpoint.route("/api/management/spatialrepresentativeness/srsid", methods=["POST"])
+@jwt_required_with_management_claim()
+def generate_srs_id():
+    """Build a conformant SRSId for the form's Generate button.
+
+    Body: {reporting_metric_id, reporting_year} plus either {sampling_point_id} or
+    {zone_id, pollutant_id}; optionally {current}, the id the form holds now.
+    """
+    data = request.get_json(silent=True) or {}
+    with CursorFromPool() as cursor:
+        subject, metric, year = _srs_parts(cursor, data)
+        return jsonify({'srs_id': next_srs_id(cursor, subject, metric, year,
+                                              data.get('current'))})
 
 
 @sr_endpoint.route("/api/management/spatialrepresentativeness", methods=["GET"])
@@ -254,6 +366,13 @@ def _validated(cursor, obj):
     Returns the model with srs_application_id derived when it was left empty:
     <SRSId>_spo or <SRSId>_exc, so an area's two applications pair up visibly.
     """
+    srs_id = (obj.srs_id or '').strip()
+    try:
+        validate_identifier('SRSId', srs_id)
+    except IdentifierError:
+        raise BadRequest(f'SRS Id {obj.srs_id!r} does not follow the mandatory AQR3 format: '
+                         f'{SRS_ID_FORMATS}. Use Generate to build it.')
+    obj = obj.model_copy(update={'srs_id': srs_id})
     if obj.srs_application not in APPLICATIONS:
         raise BadRequest(f'SRS Application must be one of {", ".join(APPLICATIONS)} '
                          f'(SRS_04), not {obj.srs_application!r}.')
@@ -523,6 +642,24 @@ def export_csv():
                             "spatial_representativeness.csv")
 
 
+def _follow_rename(cursor, old, new):
+    """Carry an area's new SRSId into the CAM rows that link to it (CAM_16).
+
+    No foreign key can do it -- the SRSId is shared by an area's applications, so it is
+    not unique here -- and renaming is exactly what the mandatory SRSId format asks of
+    every area made before it. Only once no application keeps the old id: renaming one
+    of two applications splits the area, and the CAM rows stay with the half that kept
+    the name.
+    """
+    if not old or old == new:
+        return
+    cursor.execute("SELECT 1 FROM spatial_representativeness WHERE srs_id = %s", (old,))
+    if cursor.fetchone():
+        return
+    cursor.execute("UPDATE compliance_assessment_method SET srs_id = %s WHERE srs_id = %s",
+                   (new, old))
+
+
 @sr_endpoint.route("/api/management/spatialrepresentativeness/update", methods=["POST"])
 @jwt_required_with_management_claim()
 def update():
@@ -534,6 +671,9 @@ def update():
         raise BadRequest('srs_application_id is required: it names the application to update.')
     with CursorFromPool() as cursor:
         obj = _validated(cursor, obj)
+        cursor.execute("SELECT srs_id FROM spatial_representativeness "
+                       "WHERE srs_application_id = %s", (obj.srs_application_id,))
+        old = (cursor.fetchone() or {}).get('srs_id')
         cursor.execute("SAVEPOINT sr_update")
         try:
             cursor.execute("""
@@ -550,6 +690,7 @@ def update():
             raise BadRequest(_duplicate_message(e, obj))
         if cursor.rowcount == 0:
             return {"error": "Not found"}, 404
+        _follow_rename(cursor, old, obj.srs_id)
         _sync_external(cursor, obj)
         count = _store_area(cursor, obj, editing=True)
     return {"message": "Updated", "point_count": count}, 200

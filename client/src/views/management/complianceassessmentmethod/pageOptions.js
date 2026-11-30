@@ -1,3 +1,4 @@
+import { yesNoNaOrEmpty, yesNoNaLabel } from "../../../helpers/yesNoNa.js";
 // AQR3 CAM ComplianceAssessmentMethod. The yearly compliance situation per assessment
 // regime and assessment method.
 //
@@ -26,13 +27,8 @@
 // SRS Id is typed too. It used to be filled in with the assessment method id, which is
 // not what CAM_16 means: it names an area uploaded on Management -> Spatial
 // Representativeness, so the lookup is empty until one exists.
-const YES_NO_UNKNOWN = [
-  { value: null, label: "— unknown —" },
-  { value: true, label: "Yes" },
-  { value: false, label: "No" }
-];
-
-const triState = (v) => (v === null || v === undefined ? "—" : v ? "Yes" : "No");
+// IsExceedance and CorrectionFlag take Y, N or X (not applicable); empty is unknown.
+const YES_NO_UNKNOWN = yesNoNaOrEmpty("— unknown —");
 
 const pageOptions = (lookups) => ({
   entityName: "Compliance Assessment Method",
@@ -63,13 +59,13 @@ const pageOptions = (lookups) => ({
 
     // -- Entered here. All optional: a row starts empty and is filled in as the
     //    figures become known. ---------------------------------------------------
-    { type: "lookup", label: "Is Exceedance", prop_id: "is_exceedance", prop: "is_exceedance", lookup: "yes_no", placeholder: "CAM_08", required: false, default: null, enableInEdit: true, showInGrid: true, val_func: (r) => triState(r.is_exceedance) },
+    { type: "lookup", label: "Is Exceedance", prop_id: "is_exceedance", prop: "is_exceedance", lookup: "yes_no", placeholder: "CAM_08", required: false, default: null, enableInEdit: true, showInGrid: true, val_func: (r) => yesNoNaLabel(r.is_exceedance) },
     { type: "number", label: "Data Coverage (%)", prop: "data_coverage", placeholder: "num: CAM_09 - e.g. 85.78", required: false, default: null, enableInEdit: true, showInGrid: true },
     { type: "number", label: "Pollution Level", prop: "pollution_level", placeholder: "num: CAM_10 - required by AQR3 on every row", required: false, default: null, enableInEdit: true, showInGrid: true },
     { type: "number", label: "Pollution Level Adjusted", prop: "pollution_level_adjusted", placeholder: "num: CAM_11 - after the ADJ deductions", required: false, default: null, enableInEdit: true, showInGrid: true },
     { type: "number", label: "Relative Uncertainty Limit (%)", prop: "relative_uncertainty_limit", placeholder: "num: CAM_12 - required for sampling-point methods", required: false, default: null, enableInEdit: true, defaultHidden: true },
     { type: "number", label: "Assessment MQI", prop: "assessment_mqi", placeholder: "num: CAM_13 - modelling quality indicator, models only", required: false, default: null, enableInEdit: true, defaultHidden: true },
-    { type: "checkbox", label: "Correction Flag", prop: "correction_flag", placeholder: "CAM_14", required: false, default: false, enableInEdit: true, defaultHidden: true },
+    { type: "lookup", label: "Correction Flag", prop_id: "correction_flag", prop: "correction_flag", lookup: "yes_no", placeholder: "CAM_14", required: false, default: null, enableInEdit: true, defaultHidden: true, val_func: (r) => yesNoNaLabel(r.correction_flag) },
     { type: "lookup", label: "Preliminary Reason", prop_id: "preliminary_reason_id", prop: "preliminary_reason", lookup: "reasons", placeholder: "CAM_17", required: false, default: null, enableInEdit: true, showInGrid: true },
     { type: "lookup", label: "SRS Id", prop_id: "srs_id", prop: "srs", lookup: "srs", placeholder: "CAM_16 - the spatial representativeness area this row links to", required: false, default: null, enableInEdit: true, defaultHidden: true },
     { type: "number", label: "Attainment Index", prop: "attainment_index", placeholder: "CAM_15 ordering index (1-99) - raise only to split this regime into more than one compliance situation", required: false, default: 1, enableInEdit: true, defaultHidden: true },

@@ -8,11 +8,13 @@ const pageOptions = (lookups) => {
     keyProps: ["srs_application_id"],
     properties: [
       {
-        // AQR3 SRS_02. Shared by the area's applications.
+        // AQR3 SRS_02. Shared by the area's applications. Fully mandatory format; the
+        // form's Generate builds it.
         type: "text",
         label: "SRS Id",
         prop: "srs_id",
-        placeholder: "str(50): the area, e.g. SRS_NO0001",
+        placeholder: "e.g. SRS_10_aMean_2025_1",
+        help: "Mandatory format: SRS_<AssessmentMethodId>_<ReportingMetric>_<ReportingYear>_<n> for a sampling point, SRS_<ZoneId>_<PollutantId>_<ReportingMetric>_<ReportingYear>_<n> for a model. Use Generate.",
         required: true,
         default: null,
         enableInEdit: true,

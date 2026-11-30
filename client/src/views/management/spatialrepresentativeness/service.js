@@ -5,6 +5,7 @@ const Service = {
   lookups: async () => Get("/api/management/spatialrepresentativeness/lookups"),
   insert: async (data) => Post("/api/management/spatialrepresentativeness/insert", data),
   update: async (data) => Post("/api/management/spatialrepresentativeness/update", data),
+  generateSrsId: async (data) => Post("/api/management/spatialrepresentativeness/srsid", data),
   delete: async (data) => Post("/api/management/spatialrepresentativeness/delete", data),
   parseFile: async (form) => Upload("/api/management/spatialrepresentativeness/parse", form),
   getById: async (srsApplicationId) =>

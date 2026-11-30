@@ -165,6 +165,30 @@ watch(() => [obj.value.srs_id, obj.value.srs_application], ([srsId, application]
   obj.value.srs_application_id = `${srsId}_${SUFFIX[application]}`;
 });
 
+// SRS_02 has a mandatory format since 2026: SRS_<ZoneId>_<PollutantId>_<metric>_<year>_<n>
+// for an area a model defined, SRS_<AssessmentMethodId>_<metric>_<year>_<n> for a
+// sampling point. The API builds it with the lowest free index.
+const gen = ref({ open: false, kind: "samplingpoint", sampling_point_id: null, zone_id: null,
+                  pollutant_id: null, reporting_metric_id: null,
+                  reporting_year: new Date().getFullYear() - 1 });
+const genReady = computed(() => {
+  const g = gen.value;
+  const subject = g.kind === "samplingpoint" ? g.sampling_point_id : (g.zone_id && g.pollutant_id);
+  return !!(subject && g.reporting_metric_id && g.reporting_year);
+});
+const generateSrsId = async () => {
+  const g = gen.value;
+  const body = { reporting_metric_id: g.reporting_metric_id, reporting_year: Number(g.reporting_year),
+                 current: obj.value.srs_id || null };
+  if (g.kind === "samplingpoint") body.sampling_point_id = g.sampling_point_id;
+  else Object.assign(body, { zone_id: g.zone_id, pollutant_id: g.pollutant_id });
+  try {
+    const { srs_id } = await Service.generateSrsId(body);
+    obj.value.srs_id = srs_id;
+    gen.value.open = false;
+  } catch { /* the request helper shows the message */ }
+};
+
 const onFieldInput = (p) => {
   if (p.prop === "srs_application_id") appIdTouched.value = true;
 };
@@ -219,13 +243,59 @@ const pointToLayer = (_, latlng) => {
         <div class="font-bold text-base border-b border-nord4 mb-3">Details</div>
         <div v-for="p in requiredProps" :key="p.prop" class="mb-2">
           <div class="font-bold">{{ p.label }}</div>
-          <input v-if="p.type === 'text'" type="text" class="input w-full"
+          <div v-if="p.prop === 'srs_id'" class="flex gap-2">
+            <input type="text" class="input w-full" v-model="obj[p.prop]"
+              :placeholder="p.placeholder" @input="onFieldInput(p)" />
+            <button type="button" class="button whitespace-nowrap" @click="gen.open = !gen.open">Generate…</button>
+          </div>
+          <input v-else-if="p.type === 'text'" type="text" class="input w-full"
             v-model="obj[p.prop]" :disabled="isEdit && !p.enableInEdit"
             :placeholder="p.placeholder" @input="onFieldInput(p)" />
           <select v-else-if="p.type === 'lookup'" class="select w-full" v-model="obj[p.prop_id]">
             <option v-for="opt in options.lookups[p.lookup]" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
           </select>
           <div v-if="p.help" class="text-xs text-nord3 mt-0.5">{{ p.help }}</div>
+          <div v-if="p.prop === 'srs_id' && gen.open" class="border border-nord4 p-2 mt-1 grid grid-cols-2 gap-2 text-sm">
+            <label class="col-span-2 flex gap-4">
+              <span><input type="radio" value="samplingpoint" v-model="gen.kind" /> Sampling point</span>
+              <span><input type="radio" value="model" v-model="gen.kind" /> Model (zone and pollutant)</span>
+            </label>
+            <template v-if="gen.kind === 'samplingpoint'">
+              <div class="col-span-2">
+                <div class="font-bold">Sampling point</div>
+                <select class="select w-full" v-model="gen.sampling_point_id">
+                  <option v-for="o in options.lookups.samplingpoints" :key="o.value" :value="o.value">{{ o.label }}</option>
+                </select>
+              </div>
+            </template>
+            <template v-else>
+              <div>
+                <div class="font-bold">Zone</div>
+                <select class="select w-full" v-model="gen.zone_id">
+                  <option v-for="o in options.lookups.zones" :key="o.value" :value="o.value">{{ o.label }}</option>
+                </select>
+              </div>
+              <div>
+                <div class="font-bold">Pollutant</div>
+                <select class="select w-full" v-model="gen.pollutant_id">
+                  <option v-for="o in options.lookups.pollutants" :key="o.value" :value="o.value">{{ o.label }}</option>
+                </select>
+              </div>
+            </template>
+            <div>
+              <div class="font-bold">Reporting metric</div>
+              <select class="select w-full" v-model="gen.reporting_metric_id">
+                <option v-for="o in options.lookups.reportingmetrics" :key="o.value" :value="o.value">{{ o.label }}</option>
+              </select>
+            </div>
+            <div>
+              <div class="font-bold">Reporting year</div>
+              <input type="number" class="input w-full" v-model="gen.reporting_year" />
+            </div>
+            <div class="col-span-2 flex justify-end">
+              <button type="button" class="button" :disabled="!genReady" @click="generateSrsId">Use this SRS Id</button>
+            </div>
+          </div>
         </div>
         <div v-for="p in optionalProps" :key="p.prop" class="mb-2">
           <div class="font-bold">{{ p.label }} <span class="text-nord3 font-normal text-xs">(optional)</span></div>

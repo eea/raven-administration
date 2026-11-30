@@ -1,6 +1,6 @@
 """AQR3 v5.02 identifier construction and validation.
 
-Four identifier formats are **fully mandatory** in AQR3 v5.02 (see the reporting
+Five identifier formats are **fully mandatory** in AQR3 v5.02 (see the reporting
 guide's `Identifiers` sheet) and two are partially mandatory. Reportnet3 rejects
 a submission whose identifiers do not match, so these are generated from a single
 place and validated before write rather than discovered by the EEA's QC.
@@ -9,6 +9,8 @@ place and validated before write rather than discovered by the EEA's QC.
     AttainmentId        ATT_<ZoneId>_<PollutantId>_<ObjectiveType>_<ProtectionTarget>_<ReportingMetric>_<ReportingYear>_<idx>
     ScenarioId          SCE_<ZoneId>_<PollutantId>_<ObjectiveType>_<ProtectionTarget>_<ReportingMetric>_<idx>
     SamplingPointRef    SPOref_<StationEoICode>_<PollutantId>_<idx>
+    SRSId               SRS_<ZoneId>_<PollutantId>_<ReportingMetric>_<ReportingYear>_<idx>       (models)
+                        SRS_<AssessmentMethodId>_<ReportingMetric>_<ReportingYear>_<idx>     (sampling points)
     AssessmentMethodId  MOD_<specific> | OBE_<specific>          (models only)
     PlanId              PLA_<ZoneId>[_<PollutantId>_<ObjectiveType>_<ProtectionTarget>_<ReportingMetric>]
 
@@ -38,7 +40,10 @@ SEP = '_'
 # SPP_02 ProcessId is varchar(150) in the guide, but processes.id is varchar(100), so
 # the column is the binding limit.
 MAX_LEN = {'ARE': 50, 'ATT': 50, 'SCE': 50, 'PLA': 50, 'SPOref': 32, 'MOD': 50, 'OBE': 50,
-           'SPP': 100}
+           'SPP': 100, 'SRS': 50}
+
+# SRSId's ordering index, like the other fully mandatory ones: max length 2.
+SRS_INDEX_MAX = 99
 
 
 class IdentifierError(ValueError):
@@ -253,6 +258,56 @@ class EEAIDGenerator:
         return identifier
 
     @staticmethod
+    def srs_subject_for_model(zone_id, pollutant_id) -> str:
+        """The `<ZoneId>_<PollutantId>` part of a model's SRSId.
+
+        >>> EEAIDGenerator.srs_subject_for_model('ZON_DU000A', 5)
+        'ZON_DU000A_0005'
+        """
+        if zone_id is None or str(zone_id).strip() == '':
+            raise IdentifierError('ZoneId is required to build a model SRSId')
+        if pollutant_id is None or str(pollutant_id).strip() == '':
+            raise IdentifierError('PollutantId is required to build a model SRSId')
+        return SEP.join([str(zone_id).strip(), f'{int(pollutant_id):04d}'])
+
+    @staticmethod
+    def generate_srs_id(subject, reporting_metric, reporting_year, index=1) -> str:
+        """AQR3 SRS_02 / CAM_16 SRSId, fully mandatory since the 2026 guide update.
+
+        `subject` is `<ZoneId>_<PollutantId>` for an area a model defined (see
+        `srs_subject_for_model`) or the sampling point's AssessmentMethodId for an
+        area that represents a sampling point. The subject is copied in as it is --
+        a ZoneId or a sampling point id may itself contain underscores -- and the
+        fixed-shape tail is what the pattern pins.
+
+        >>> EEAIDGenerator.generate_srs_id('ZON_DU000A_0005', 'aMean', 2024, 1)
+        'SRS_ZON_DU000A_0005_aMean_2024_1'
+        >>> EEAIDGenerator.generate_srs_id('SPO_DUST0003_0008_100', 'aMean', 2024)
+        'SRS_SPO_DUST0003_0008_100_aMean_2024_1'
+        """
+        if subject is None or str(subject).strip() == '':
+            raise IdentifierError('A ZoneId and PollutantId, or a sampling point, is '
+                                  'required to build the SRSId')
+        try:
+            idx = int(index)
+        except (TypeError, ValueError):
+            raise IdentifierError(f'SRSId index {index!r} is not a number')
+        if not 1 <= idx <= SRS_INDEX_MAX:
+            raise IdentifierError(f'SRSId index {idx} is outside 1-{SRS_INDEX_MAX}')
+        identifier = SEP.join([
+            'SRS',
+            str(subject).strip(),
+            _part(reporting_metric, 'ReportingMetric'),
+            str(int(reporting_year)),
+            str(idx),
+        ])
+        if len(identifier) > MAX_LEN['SRS']:
+            raise IdentifierError(
+                f'SRSId {identifier!r} is {len(identifier)} characters; SRS_02 is '
+                f'varchar({MAX_LEN["SRS"]})')
+        return validate_identifier('SRSId', identifier)
+
+    @staticmethod
     def generate_model_assessment_method_id(kind, specific) -> str:
         """AQR3 MOE_02 AssessmentMethodId for a model or objective estimation.
 
@@ -353,6 +408,11 @@ PATTERNS = {
         # The pollutant id is four digits in every example of the guide's Identifiers
         # sheet (SPOref_DU0001_0005_1), which 4sFera checks against.
         re.compile(rf'^SPOref_(?P<station>{_CODE})_(?P<pollutant>\d{{4}})_(?P<idx>\d{{1,2}})$'),
+    'SRSId':
+        # One pattern for both shapes: the subject (ZoneId_PollutantId for a model,
+        # the AssessmentMethodId for a sampling point) is free, the tail is not.
+        re.compile(rf'^SRS_(?P<subject>.+?)_(?P<metric>{_CODE})_(?P<year>{_YEAR})'
+                   rf'_(?P<idx>\d{{1,2}})$'),
     'PlanId':
         re.compile(r'^PLA_.+$'),
     'ModelAssessmentMethodId':

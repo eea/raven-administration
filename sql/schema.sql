@@ -678,7 +678,9 @@ create table if not exists stations
     latitude               numeric(10, 7) not null,
     longitude              numeric(10, 7) not null,
     altitude               numeric(6, 1),
-    supersite              boolean default false,
+    -- AQR3 SPL_08: Y, N or X (not applicable), migration 036.
+    supersite              varchar(1) default 'N'
+        constraint stations_supersite_yna check (supersite in ('Y', 'N', 'X')),
     station_area_id        varchar(100)
         references eea_areaclassifications
             on update cascade,
@@ -712,7 +714,8 @@ create table if not exists sampling_points
     building_distance           numeric(32, 3),
     kerb_distance               numeric(32, 3),
     emission_source_distance    numeric(10, 1),
-    hotspot                     boolean default false not null,
+    hotspot                     varchar(1) default 'N' not null
+        constraint sampling_points_hotspot_yna check (hotspot in ('Y', 'N', 'X')),
     logger_id                   varchar(255),
     private                     boolean default false not null,
     use_in_public_api           boolean default false not null,
@@ -745,7 +748,7 @@ comment on table sampling_points is 'v4.502 AQR3 v5.02: operational store for a 
 comment on column sampling_points.id is 'AQR3 SPO_02 AssessmentMethodId';
 comment on column sampling_points.sampling_point_reference_id is 'AQR3 SPO_03. Mandatory format: SPOref_<StationEoICode>_<PollutantId>_<idx>';
 comment on column sampling_points.pollutant_id is 'AQR3 SPO_04 PollutantId -> eea_pollutants. NULL when the component has no EEA pollutant code; the local component is then identified by plugin_sp_extended.plugin_pollutant_id (nilu-pollutants plugin). NULL is not reportable and is excluded from every AQR3 table.';
-comment on column sampling_points.hotspot is 'AQR3 SPL_07. Default location value, overridable per period in sampling_point_locations.';
+comment on column sampling_points.hotspot is 'AQR3 SPL_07 Hotspot: Y, N or X (not applicable). Default location value, overridable per period in sampling_point_locations.';
 comment on column sampling_points.sampling_point_category_id is 'AQR3 SPL_06 SamplingPointCategory';
 comment on column sampling_points.time_resolution_id is 'AQR3 OMR_11 TimeResolution -> eea_times (hour, day, etc.). NULL when the sampling interval has no aq/primaryObservation term - the vocabulary has nothing sub-hourly - in which case the true interval in seconds is in plugin_sp_extended.timestep.';
 comment on column sampling_points.unit_id is 'AQR3 OMR_07 Unit -> eea_concentrations (ug.m-3, etc.). NULL when the measured quantity is not a concentration and so has no uom/concentration term (wind speed, temperature, pressure...); the real unit is then in plugin_sp_extended.unit.';
@@ -782,8 +785,10 @@ create table if not exists sampling_point_locations
     sampling_point_category_id  varchar(100)
         references eea_spocategory
             on update cascade,
-    hotspot                     boolean,
-    supersite                   boolean,
+    hotspot                     varchar(1)
+        constraint sampling_point_locations_hotspot_yna check (hotspot in ('Y', 'N', 'X')),
+    supersite                   varchar(1)
+        constraint sampling_point_locations_supersite_yna check (supersite in ('Y', 'N', 'X')),
     latitude                    numeric(10, 7),
     longitude                   numeric(10, 7),
     altitude                    numeric(6, 1),
@@ -1195,7 +1200,9 @@ create index if not exists zones_geom_gist
 create table if not exists assessment_regimes
 (
     id                                 varchar(100) not null primary key,
-    fixed_measurement_reduction        boolean default false,
+    fixed_measurement_reduction        varchar(1) default 'N'
+        constraint assessment_regimes_fixed_measurement_reduction_yna
+            check (fixed_measurement_reduction in ('Y', 'N', 'X')),
     zone_resident_population_year      integer,
     zone_resident_population           integer,
     classification_year                integer,
@@ -1224,7 +1231,7 @@ create table if not exists assessment_regimes
 comment on table assessment_regimes is 'v4.502 AQR3 AssessmentRegimeZone (ARZ)';
 comment on column assessment_regimes.id is 'AQR3 ARZ_02 AssessmentRegimeId. Mandatory format: ARE_<ZoneId>_<PollutantId>_<ObjectiveType>_<ProtectionTarget>_<ReportingMetric>_<ClassificationYear>_<idx>';
 comment on column assessment_regimes.postponement_year is 'AQR3 ARZ_14 PostponementYear';
-comment on column assessment_regimes.fixed_measurement_reduction is 'AQR3 ARZ_15 FixedMeasurementReduction';
+comment on column assessment_regimes.fixed_measurement_reduction is 'AQR3 ARZ_15 FixedMeasurementReduction: Y, N or X (not applicable).';
 comment on column assessment_regimes.classification_document_id is 'AQR3 ARZ_19 ClassificationDocumentId';
 comment on column assessment_regimes.pollutant_id is 'FK to eea_pollutants.id (numeric)';
 
@@ -1723,13 +1730,18 @@ create table if not exists compliance_assessment_method
     assessment_type_id          varchar(100)
         references eea_assessmenttypes
             on update cascade,
-    is_exceedance               boolean,
+    -- CAM_08 and CAM_14: Y, N or X (not applicable), NULL unknown -- migration 036.
+    is_exceedance               varchar(1)
+        constraint compliance_assessment_method_is_exceedance_yna
+            check (is_exceedance in ('Y', 'N', 'X')),
     data_coverage               numeric(5, 2),
     pollution_level             numeric(10, 3),
     pollution_level_adjusted    numeric(10, 3),
     relative_uncertainty_limit  numeric(10, 2),
     assessment_mqi              numeric(5, 2),
-    correction_flag             boolean,
+    correction_flag             varchar(1)
+        constraint compliance_assessment_method_correction_flag_yna
+            check (correction_flag in ('Y', 'N', 'X')),
     attainment_id               varchar(100),
     attainment_index            integer default 1 not null
         constraint cam_attainment_index_range check (attainment_index between 1 and 99),
@@ -2665,5 +2677,7 @@ values ('4.502.11', 'baseline: schema.sql embodies migrations 001-011'),
        ('4.502.34', 'baseline: no-op on a fresh install -- data.sql and vocabularies.py '
                     'carry the current modelapplication, datatable and DocumentType '
                     'concepts (migration 034)'),
-       ('4.502.35', 'baseline: schema.sql declares group.importing (migration 035)')
+       ('4.502.35', 'baseline: schema.sql declares group.importing (migration 035)'),
+       ('4.502.36', 'baseline: schema.sql declares the Y/N/X columns; no zones or SR '
+                    'areas to repair on a fresh install (migration 036)')
 on conflict (version) do nothing;

@@ -1,3 +1,4 @@
+import { YES_NO_NA, yesNoNaLabel } from "../../../helpers/yesNoNa.js";
 const pageOptions = (lookups) => ({
   entityName: "Assessment Regime",
   showRequiredAndoptionalSideBySideInCrud: true,
@@ -22,12 +23,12 @@ const pageOptions = (lookups) => ({
     // ARZ_17 and ARZ_19 are all exported, so all of them must be inspectable.
     { type: "lookup", label: "Threshold Exceedance", prop_id: "assessment_threshold_exceedance_id", prop: "assessment_threshold_exceedance", lookup: "threshold_exceedances", required: false, default: null, enableInEdit: true, defaultHidden: true },
     { type: "number", label: "Postponement Year", prop: "postponement_year", placeholder: "num: e.g. 2027", required: false, default: null, enableInEdit: true, defaultHidden: true },
-    { type: "checkbox", label: "Fixed Measurement Reduction", prop: "fixed_measurement_reduction", required: false, default: false, enableInEdit: true, defaultHidden: true },
+    { type: "lookup", label: "Fixed Measurement Reduction", prop_id: "fixed_measurement_reduction", prop: "fixed_measurement_reduction", lookup: "yes_no_na", placeholder: "ARZ_15: Y, N or Not applicable", required: false, default: "N", enableInEdit: true, defaultHidden: true, val_func: (r) => yesNoNaLabel(r.fixed_measurement_reduction) },
     { type: "number", label: "Resident Population", prop: "zone_resident_population", placeholder: "num: people in the zone", required: false, default: null, enableInEdit: true, defaultHidden: true },
     { type: "number", label: "Resident Population Year", prop: "zone_resident_population_year", placeholder: "num: year the population refers to", required: false, default: null, enableInEdit: true, defaultHidden: true },
     { type: "lookup", label: "Classification Document", prop_id: "classification_document_id", prop: "classification_document_id", lookup: "documents", required: false, default: null, enableInEdit: true, defaultHidden: true }
   ],
-  lookups: lookups
+  lookups: { ...lookups, yes_no_na: YES_NO_NA }
 });
 
 export default pageOptions;

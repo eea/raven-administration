@@ -208,7 +208,9 @@ OBSERVATION_VERIFICATION_FALLBACK = _rows(
 
 # ARZ_06. Guide: "Category of the air quality zone (aq zone or nuts) - new code list".
 ZONE_CATEGORY_FALLBACK = _rows(
-    ('zone', 'Air quality zone', 'zone'),
+    # The concept is `aqzone` (dd.eionet snapshot 2026-09-15); `zone` was a guess
+    # from the guide's "aq zone" and is repointed by migration 036.
+    ('aqzone', 'AQ zone', 'aqzone'),
     ('nuts', 'NUTS region', 'nuts'),
 )
 

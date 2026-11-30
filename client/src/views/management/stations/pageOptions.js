@@ -1,3 +1,4 @@
+import { YES_NO_NA, yesNoNaLabel } from "../../../helpers/yesNoNa.js";
 const HELP_REPORT = {
   help:
     "Whether this site is part of the EEA reporting obligation. Raven holds " +
@@ -32,7 +33,7 @@ const pageOptions = (lookups) => ({
     { type: "number", label: "Altitude", prop: "altitude", placeholder: "float: Altitude (meters)", required: true, default: null, enableInEdit: true, showInGrid: false },
     { type: "lookup", label: "Area", prop: "station_area", prop_id: "station_area_id", lookup: "areaclassifications", required: true, default: null, enableInEdit: true, showInGrid: true },
     { type: "lookup", label: "Network", prop: "network", prop_id: "network_id", lookup: "networks", required: true, default: null, enableInEdit: true, showInGrid: true },
-    { type: "checkbox", label: "Supersite", prop: "supersite", required: true, default: false, enableInEdit: true, showInGrid: true },
+    { type: "lookup", label: "Supersite", prop_id: "supersite", prop: "supersite", lookup: "yes_no_na", placeholder: "SPL_08: Y, N or Not applicable", required: true, default: "N", enableInEdit: true, showInGrid: true, val_func: (r) => yesNoNaLabel(r.supersite) },
     { type: "lookup", label: "Document", prop: "document", prop_id: "document_id", lookup: "documents", required: true, default: null, enableInEdit: true, showInGrid: false },
 
     // OPTIONAL
@@ -42,7 +43,7 @@ const pageOptions = (lookups) => ({
     { type: "checkbox", label: "EEA Reporting", prop: "report_to_eea", ...HELP_REPORT, required: false, default: true, enableInEdit: true, showInGrid: true },
     { type: "text", label: "EoI Code", prop: "station_eoi_code", placeholder: "str: EOI code, empty if the site has none", ...HELP_EOI, required: false, default: null, enableInEdit: true, showInGrid: true }
   ],
-  lookups: lookups
+  lookups: { ...lookups, yes_no_na: YES_NO_NA }
 });
 
 export default pageOptions;

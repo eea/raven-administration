@@ -1,4 +1,5 @@
 <script setup>
+import { yesNoNaLabel } from "../../../helpers/yesNoNa.js";
 import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import CommonLayout from "../../../components/CommonLayout.vue";
@@ -140,9 +141,9 @@ const camLoading = ref(false);
 const calculated = computed(() => camYears.value.includes(year.value));
 const activeCam = computed(() => camRows.value.filter((r) => !r.deletion));
 const incomplete = computed(() => activeCam.value.filter((r) => r.pollution_level === null || r.pollution_level === undefined).length);
-const exceeding = computed(() => activeCam.value.filter((r) => r.is_exceedance === true).length);
+const exceeding = computed(() => activeCam.value.filter((r) => r.is_exceedance === "Y").length);
 
-const yesNo = (v) => (v === null || v === undefined ? "—" : v ? "Yes" : "No");
+const yesNo = yesNoNaLabel;
 const camColumns = [
   { field: "zone_name", headerName: "Zone", sortable: true, filter: true, minWidth: 140, flex: 1.3 },
   { field: "pollutant", headerName: "Pollutant", sortable: true, filter: true, minWidth: 90, flex: 0.8 },
@@ -153,7 +154,7 @@ const camColumns = [
   { field: "assessment_type", headerName: "Type", sortable: true, filter: true, minWidth: 90, flex: 0.7 },
   { field: "is_exceedance", headerName: "Exceeds", sortable: true, filter: true, minWidth: 80, flex: 0.6,
     valueFormatter: (p) => yesNo(p.value),
-    cellClass: (p) => (p.value === true ? "text-nord11 font-bold" : "") },
+    cellClass: (p) => (p.value === "Y" ? "text-nord11 font-bold" : "") },
   { field: "pollution_level", headerName: "Level", sortable: true, filter: true, minWidth: 80, flex: 0.6,
     valueFormatter: (p) => (p.value === null || p.value === undefined ? "missing" : p.value),
     cellClass: (p) => (p.value === null || p.value === undefined ? "text-nord11" : ""),

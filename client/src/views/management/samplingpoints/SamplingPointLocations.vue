@@ -1,4 +1,5 @@
 <script setup>
+import { YES_NO_NA, yesNoNaLabel } from "../../../helpers/yesNoNa.js";
 import { computed, ref, watch } from "vue";
 import Popup from "../../../components/Popup.vue";
 import Eventy from "../../../helpers/eventy";
@@ -44,7 +45,7 @@ const fallback = (key) => {
   if (!d) return "";
   const value = d[key];
   if (value === null || value === undefined || value === "") return "not set";
-  if (typeof value === "boolean") return value ? "true" : "false";
+  if (key === "hotspot" || key === "supersite") return yesNoNaLabel(value);
   return String(value);
 };
 
@@ -179,16 +180,14 @@ watch(() => props.show, (visible) => {
           <label class="block text-xs font-semibold text-nord3 mb-1">Hotspot <HelpTip :href="HELP.hotspot.helpHref">{{ HELP.hotspot.help }}</HelpTip></label>
           <select v-model="form.hotspot" class="input w-full text-sm">
             <option :value="null">— {{ fallback('hotspot') }} —</option>
-            <option :value="true">true</option>
-            <option :value="false">false</option>
+            <option v-for="o in YES_NO_NA" :key="o.value" :value="o.value">{{ o.label }}</option>
           </select>
         </div>
         <div>
           <label class="block text-xs font-semibold text-nord3 mb-1">Supersite <HelpTip :href="HELP.supersite.helpHref">{{ HELP.supersite.help }}</HelpTip></label>
           <select v-model="form.supersite" class="input w-full text-sm">
             <option :value="null">— {{ fallback('supersite') }} —</option>
-            <option :value="true">true</option>
-            <option :value="false">false</option>
+            <option v-for="o in YES_NO_NA" :key="o.value" :value="o.value">{{ o.label }}</option>
           </select>
         </div>
         <div v-for="f in [

@@ -19,9 +19,10 @@ THREE TIERS OF COLUMN.
    DataCoverage, PollutionLevel, PollutionLevelAdjusted, RelativeUncertaintyLimit,
    AssessmentMQI, CorrectionFlag, PreliminaryReason and SRSId. Since 2026-11-23 the
    evaluation computes the first three for a sampling point that has data for the
-   year (`PlansAndProgramsExport._evaluate`); a model row, a row with no threshold
-   for the directive and a row with no data still arrive as NULL, as do the other
-   five, which nothing computes yet. SRSId is
+   year (`PlansAndProgramsExport._evaluate`). A row whose regime is a monitoring
+   objective (no threshold) gets IsExceedance X (not applicable), and a model row CorrectionFlag X
+   (2026-11-26); a model row's other values and a row with no data still arrive as
+   NULL, as do the remaining columns, which nothing computes yet. SRSId is
    different in kind: nothing can ever derive it, because SRS_02 names a spatial area
    an operator uploads and SRS_06 points from that area at the model which assessed
    it, not at this row. It used to be set to the sampling point id, which pointed all
@@ -54,6 +55,7 @@ import logging
 from core.data.plans_programs_export import (SKIP_POLLUTANT_MISMATCH,
                                              PlansAndProgramsExport)
 from core.eea.id_generator import get_or_validate_country_code
+from core.reporting.aqr3.yesno import to_code
 
 logger = logging.getLogger(__name__)
 
@@ -75,11 +77,10 @@ SKIP_LABELS = {
                              'its assessment regime',
 }
 
-# The evaluation reports isexceedance as a string; CAM_08 is a boolean. `y`/`n` is
-# what formatters.boolean writes, so an exported flag reads back as itself.
-_EXCEEDANCE_TRUE = {'y', 'yes', 'true', '1'}
-_EXCEEDANCE_FALSE = {'n', 'no', 'false', '0'}
-
+# The evaluation reports isexceedance and correctionfactor as words ('yes', 'no',
+# 'not applicable', 'unknown'); CAM_08 and CAM_14 store the vocabulary's Y/N/X code
+# (migration 036). yesno.to_code is the one reading of both, and of what an export
+# wrote, so an exported value reads back as itself.
 # The evaluation drives off sampling_points with a LEFT JOIN to assessmentdata, so
 # a database with no assessment regimes yields one skipped row per sampling point —
 # hundreds of near-identical entries returned to the Dataflow page. Report a sample
@@ -90,19 +91,6 @@ _EXCEEDANCE_FALSE = {'n', 'no', 'false', '0'}
 # the handful of `pollutant_mismatch` ones — and those are the only kind an operator can
 # act on row by row.
 _MAX_REPORTED_SKIPS = 20
-
-
-def _as_bool(value):
-    if isinstance(value, bool):
-        return value
-    if value is None:
-        return None
-    text = str(value).strip().lower()
-    if text in _EXCEEDANCE_TRUE:
-        return True
-    if text in _EXCEEDANCE_FALSE:
-        return False
-    return None  # 'unknown' -> NULL rather than a misleading false
 
 
 def _drop_rows_no_longer_produced(cursor, reporting_year, planned, zones=None, pollutants=None):
@@ -314,14 +302,14 @@ def persist_compliance(cursor, reporting_year, directive=None, pollutants=None, 
             'assessment_method_id': method_id,
             'pollutant_id': row.get('pollutantid'),
             'assessment_type_id': row.get('assessmenttype'),
-            'is_exceedance': _as_bool(row.get('isexceedance')),
+            'is_exceedance': to_code(row.get('isexceedance')),
             'data_coverage': row.get('datacoverage'),
             'pollution_level': row.get('airpollutionlevel'),
             'pollution_level_adjusted': row.get('airpollutionleveladjusted'),
             'relative_uncertainty_limit': row.get('relativeuncertaintylimit'),
             'assessment_mqi': row.get('assessmentmqi'),
             'assessment_mqi_seed': row.get('modelgenericmqi'),
-            'correction_flag': _as_bool(row.get('correctionfactor')),
+            'correction_flag': to_code(row.get('correctionfactor')),
             'attainment_id': row.get('attainmentid'),
             # The identifier without its ordering index. Only the UPDATE half uses it —
             # on INSERT there is no stored index yet and the column default is 1, which

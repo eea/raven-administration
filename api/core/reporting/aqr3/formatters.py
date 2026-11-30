@@ -13,6 +13,7 @@ Two rules are easy to get wrong and worth stating explicitly:
     numeric(10,7) in `stations`; emitting 7 decimals overruns the declared scale.
 """
 import json
+from core.reporting.aqr3.yesno import to_code
 
 
 def text(value):
@@ -52,13 +53,26 @@ def boolean(value):
     EEA's only value-domain QC rule for a boolean, `Airquality_R3.qc.[SPL_07_A]`,
     accepts Y, N, YES, NO, TRUE and FALSE, so `Y`/`N` passes it.
 
-    The reading half is `_EXCEEDANCE_TRUE`/`_EXCEEDANCE_FALSE` in
-    reporting/aqr3/compliance.py; tests/unit/test_aqr3_boolean_literal.py fails if
-    the two drift apart.
+    Five of those booleans are controlled by a vocabulary with a third value, X (not
+    applicable), and are written by `yes_no_na` instead; this one is left for the
+    plain bits (CAM_18 Deletion and the plans tables). yesno.to_code is the reading
+    half; tests/unit/test_aqr3_boolean_literal.py fails if the two drift apart.
     """
     if value is None:
         return ''
     return 'Y' if value else 'N'
+
+
+def yes_no_na(value):
+    """A vocabulary-controlled AQR3 boolean: Y, N or X (not applicable).
+
+    SPL Hotspot, SPL Supersite, ARZ FixedMeasurementReduction, CAM IsExceedance and
+    CAM CorrectionFlag (4sFera, 2026-11-25; see core/reporting/aqr3/yesno.py). The
+    columns store the code, so it is written as it is; a legacy boolean is converted.
+    NULL -- unknown or unset -- is an empty cell, never X.
+    """
+    code = to_code(value)
+    return code or ''
 
 
 def datetime_with(offset):

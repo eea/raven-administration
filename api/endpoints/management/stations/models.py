@@ -2,6 +2,7 @@ from datetime import datetime
 from pydantic import BaseModel, field_validator
 from typing import Optional
 from core.base_model import RavenBaseModel
+from core.reporting.aqr3.yesno import YesNoNARequired
 
 
 class StationModel(RavenBaseModel):
@@ -20,7 +21,7 @@ class StationModel(RavenBaseModel):
     latitude: float
     longitude: float
     altitude: float
-    supersite: bool
+    supersite: YesNoNARequired = 'N'   # SPL_08: Y, N or X
     station_area_id: str
     network_id: str
     document_id: str

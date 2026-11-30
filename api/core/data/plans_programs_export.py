@@ -32,6 +32,7 @@ from core.data.exceedances import (
 )
 from core.data.statistics import Statistics
 from core.eea.assessment_threshold import min_coverage, unit_factor
+from core.reporting.aqr3.yesno import VERDICT, to_code
 
 logger = logging.getLogger(__name__)
 
@@ -114,6 +115,13 @@ class PlansAndProgramsExport:
     # Counts (days, hours, events) are counted by Statistics in its own fixed level.
     _CONCENTRATION_UNITS = frozenset({'µg/m³', 'mg/m³', 'ng/m³'})
 
+    # Objective types that set no threshold at all, so IsExceedance is X (not
+    # applicable): MO, a monitoring objective, is measured and reported but has no
+    # limit to exceed. Other regimes Raven holds no threshold for (an AEI, a 2008/50
+    # objective such as LV-S2 under the recast) do have one in law, so they stay
+    # unknown rather than claim it does not apply.
+    _NO_THRESHOLD_OBJECTIVES = frozenset({'MO'})
+
     @staticmethod
     def _threshold(pollutant, objective_type, aggregation_process, directive):
         """(name, unit, {'value', 'operator'}) for the regime's objective, or None."""
@@ -149,6 +157,11 @@ class PlansAndProgramsExport:
         exceedance -- but 'no' only when the year has the coverage the directive asks
         for (75 %, 14 % for the sampled pollutants); with less it is 'unknown', stored
         as NULL, because too little data cannot show compliance.
+
+        A monitoring objective (MO) has no threshold to exceed: 'not applicable',
+        exported as X (4sFera, 2026-11-25). A model row, which has no observations,
+        and a regime Raven has no threshold for stay 'unknown' -- not computed is not
+        the same as not applicable.
         """
         out = {'isexceedance': 'unknown', 'level': None, 'coverage': None,
                'objective': None, 'threshold': None, 'unit': None, 'operator': None,
@@ -157,6 +170,8 @@ class PlansAndProgramsExport:
         if threshold:
             out['objective'], out['unit'], limit = threshold
             out['threshold'], out['operator'] = limit['value'], limit['operator']
+        elif objective_type in self._NO_THRESHOLD_OBJECTIVES:
+            out['isexceedance'] = 'not applicable'
 
         # A model's id is never a key here: Statistics reads sampling points only.
         stat = (self._point_statistic(aggregation_process, pollutant, year,
@@ -285,7 +300,7 @@ class PlansAndProgramsExport:
     
     # IsExceedance in this payload's own literal domain ('yes'/'no'/'unknown'),
     # which _generate_metadata and the raven-plan-program import read.
-    _VERDICT = {True: 'yes', False: 'no', None: 'unknown'}
+    _VERDICT = VERDICT
 
     def _overlay_stored_compliance(self, exceedances: List[Dict], reportingyear: int) -> None:
         """Fill each row from its stored CAM row, matched on the CAM key.
@@ -325,13 +340,18 @@ class PlansAndProgramsExport:
                               exc.get('assessmentmethodid')))
             if cam is None:
                 continue
-            exc['isexceedance'] = self._VERDICT[cam['is_exceedance']]
+            exc['isexceedance'] = self._VERDICT[to_code(cam['is_exceedance'])]
             exc['datacoverage'] = num(cam['data_coverage'])
             exc['pollutionlevel'] = exc['airpollutionlevel'] = num(cam['pollution_level'])
             exc['pollutionleveladjusted'] = exc['airpollutionleveladjusted'] =                 num(cam['pollution_level_adjusted'])
             exc['relativeuncertaintylimit'] = num(cam['relative_uncertainty_limit'])
             exc['assessmentmqi'] = num(cam['assessment_mqi'])
-            exc['correctionflag'] = exc['correctionfactor'] = cam['correction_flag']
+            # The stored Y/N/X code; the payload has carried a boolean here, and still
+            # does for Y and N. X (not applicable) has no boolean, so it travels as
+            # the code.
+            exc['correctionflag'] = exc['correctionfactor'] = {
+                'Y': True, 'N': False}.get(to_code(cam['correction_flag']),
+                                           to_code(cam['correction_flag']))
             exc['attainmentindex'] = cam['attainment_index']
             if cam['attainment_id']:
                 exc['attainmentid'] = cam['attainment_id']
@@ -466,7 +486,8 @@ class PlansAndProgramsExport:
 
             -- The point's concentration unit, so its statistic can be compared with a
             -- threshold stated in another one (ng/m³ against µg/m³).
-            sp.unit_id::varchar as unit_id
+            sp.unit_id::varchar as unit_id,
+            'samplingpoint' as method_kind
 
         FROM sampling_points sp
         JOIN stations st ON sp.station_id = st.id
@@ -564,7 +585,8 @@ class PlansAndProgramsExport:
             m.generic_mqi as model_generic_mqi,
 
             -- A model has no observations, so nothing is computed for it.
-            NULL::varchar as unit_id
+            NULL::varchar as unit_id,
+            'model' as method_kind
 
         FROM models m
         JOIN assessmentdata ad ON ad.model_id = m.id
@@ -748,7 +770,10 @@ class PlansAndProgramsExport:
                 # None, not False: CAM_14 is entered by hand until the evaluation
                 # computes it, and persist_compliance keeps a stored value only while
                 # the computed one is NULL. A placeholder False would win every time.
-                "correctionfactor": None,
+                # X for a model row: CAM_14 certifies that measured values from an
+                # equivalent method were corrected, and a model measures nothing.
+                "correctionfactor": ('not applicable'
+                                     if row.get('method_kind') == 'model' else None),
                 "attainmentid": attainment_id,
                 # The identifier without its ordering index; persist_compliance appends
                 # the index stored on the row. Additive -- no HTTP consumer reads it.

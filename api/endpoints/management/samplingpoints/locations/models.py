@@ -9,6 +9,7 @@ original row behind.
 from typing import Optional
 
 from core.base_model import RavenBaseModel
+from core.reporting.aqr3.yesno import YesNoNA
 
 
 class LocationKey(RavenBaseModel):
@@ -29,8 +30,8 @@ class LocationModel(RavenBaseModel):
     location_end: Optional[str] = None        # AQR3 SPL_04, NULL means current
     station_area_id: Optional[str] = None     # SPL_05
     sampling_point_category_id: Optional[str] = None   # SPL_06
-    hotspot: Optional[bool] = None            # SPL_07
-    supersite: Optional[bool] = None          # SPL_08
+    hotspot: YesNoNA = None                   # SPL_07: Y/N/X, None = the point's
+    supersite: YesNoNA = None                 # SPL_08: Y/N/X, None = the station's
     latitude: Optional[float] = None          # SPL_09
     longitude: Optional[float] = None         # SPL_10
     altitude: Optional[float] = None          # SPL_11

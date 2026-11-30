@@ -1,5 +1,6 @@
 from core.base_model import RavenBaseModel
 from typing import Optional
+from core.reporting.aqr3.yesno import YesNoNARequired
 
 
 class SamplingPointsModel(RavenBaseModel):
@@ -15,7 +16,7 @@ class SamplingPointsModel(RavenBaseModel):
     building_distance: float
     kerb_distance: float
     emission_source_distance: float
-    hotspot: bool = False
+    hotspot: YesNoNARequired = 'N'     # SPL_07: Y, N or X
     logger_id: Optional[str] = None
     private: bool
     use_in_public_api: bool
