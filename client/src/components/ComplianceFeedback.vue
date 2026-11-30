@@ -85,7 +85,8 @@ const openMethod = (entry) => {
         </template>
         — {{ entry.reason }}
         <a v-if="entry.code === 'not_linked'" class="hover:underline cursor-pointer text-nord10 whitespace-nowrap"
-          @click="openRows('AssessmentData')">Add a link →</a>
+          title="Open a new link for this sampling point, with the regimes it could assess suggested"
+          @click="openRows('AssessmentData', [], { link: entry.assessment_method_id, year: summary.reporting_year })">Add a link →</a>
       </li>
     </ul>
   </div>

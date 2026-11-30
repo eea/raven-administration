@@ -27,6 +27,10 @@ const obj = ref({});
 const method = ref(null);
 // Why the row as loaded breaks the rule -- written before it was enforced.
 const loadedMismatch = ref(null);
+// Suggest mode (a deep link from a compliance run, AssessmentData.vue ?link=): one
+// sampling point, linked to every regime it could assess in the year in one save.
+const suggest = ref(null);
+const chosenRegimes = ref([]);
 
 const lookups = computed(() => props.options?.lookups ?? {});
 const kind = computed(() => methodKind(obj.value.assessmenttype));
@@ -56,6 +60,8 @@ watch(
       });
     }
     loadedMismatch.value = props.isEdit ? (props.selectedValue?.method_mismatch ?? null) : null;
+    suggest.value = !props.isEdit ? (props.duplicateSource?._suggest ?? null) : null;
+    chosenRegimes.value = (suggest.value?.regimes ?? []).filter((r) => r.in_zone && !r.linked).map((r) => r.id);
     // A method that no longer fits its type starts empty, so the save cannot carry it.
     const id = obj.value.sampling_point_id || obj.value.model_id || null;
     method.value = id && fits(obj.value.assessmenttype, obj.value) ? id : null;
@@ -70,11 +76,13 @@ watch(
   }
 );
 
-const title = computed(() => (props.isEdit ? "Edit Assessment Data" : "Create Assessment Data"));
+const title = computed(() => (props.isEdit ? "Edit Assessment Data"
+  : suggest.value ? `Link ${suggest.value.sampling_point.id}` : "Create Assessment Data"));
+const inZoneCount = computed(() => (suggest.value?.regimes ?? []).filter((r) => r.in_zone).length);
 
 const isFormValid = computed(
   () =>
-    !!obj.value.assessment_regime_id &&
+    (suggest.value ? chosenRegimes.value.length > 0 : !!obj.value.assessment_regime_id) &&
     !!obj.value.assessmenttype &&
     !!method.value &&
     fits(obj.value.assessmenttype, asLink(obj.value.assessmenttype, method.value))
@@ -86,7 +94,9 @@ const handleSave = () => {
   const o = obj.value;
   emit("save", {
     id: o.id || null,
-    assessment_regime_id: o.assessment_regime_id,
+    assessment_regime_id: suggest.value ? chosenRegimes.value[0] : o.assessment_regime_id,
+    // Suggest mode: one link per ticked regime (AssessmentData.vue saves them together).
+    ...(suggest.value ? { regimes: [...chosenRegimes.value] } : {}),
     assessmenttype: o.assessmenttype,
     ...asLink(o.assessmenttype, method.value),
     assessmentmethodedescription: o.assessmentmethodedescription || null,
@@ -107,7 +117,37 @@ const handleSave = () => {
         <div class="flex-1">
           <div class="mb-4 font-bold text-lg border-b border-nord4">Required</div>
 
-          <div class="mb-2">
+          <div v-if="suggest" class="mb-2">
+            <FieldLabel class="font-bold" label="Assessment Regimes" />
+            <div class="text-xs text-nord3 mb-1">
+              {{ suggest.sampling_point.station_name }} · {{ suggest.sampling_point.pollutant }} —
+              <template v-if="!suggest.regimes.length">
+                no assessment regime for {{ suggest.sampling_point.pollutant }}<template v-if="suggest.year"> in {{ suggest.year }}</template>.
+                Generate one on Management → Assessment setup (step 1), or leave this point out of compliance.
+              </template>
+              <template v-else>
+                the {{ suggest.year ?? "" }} regimes for its pollutant.
+                <template v-if="inZoneCount">Those whose zone contains the station are ticked.</template>
+                <template v-else-if="!suggest.sampling_point.located">The station has no coordinates, so no zone could be matched.</template>
+                <template v-else>None of their zones contains the station — tick one only if it should assess it anyway.</template>
+              </template>
+              <span v-if="!suggest.sampling_point.reported" class="text-nord11">
+                The point or its station is not reported to the EEA, so its links are left out of compliance.</span>
+            </div>
+            <ul class="max-h-64 overflow-auto border border-nord4 rounded divide-y divide-nord5 text-sm">
+              <li v-for="r in suggest.regimes" :key="r.id" class="px-2 py-1">
+                <label class="flex items-center gap-2" :class="r.linked ? 'text-nord3' : 'cursor-pointer'" :title="r.id">
+                  <input type="checkbox" :value="r.id" v-model="chosenRegimes" :disabled="r.linked" />
+                  <span class="flex-1 min-w-0 truncate">{{ r.label }}</span>
+                  <span v-if="r.linked" class="text-xs">already linked</span>
+                  <span v-else-if="r.in_zone" class="text-xs text-nord14">in zone</span>
+                  <span v-else class="text-xs text-nord3">other zone</span>
+                </label>
+              </li>
+            </ul>
+          </div>
+
+          <div v-else class="mb-2">
             <FieldLabel class="font-bold" label="Assessment Regime" />
             <select v-model="obj.assessment_regime_id" class="select w-full">
               <option v-for="r in lookups.regimes ?? []" :key="r.value" :value="r.value">{{ r.label }}</option>
@@ -164,7 +204,9 @@ const handleSave = () => {
 
     <div class="border-t border-gray-300 mt-4"></div>
     <div class="flex justify-end pt-2 gap-4">
-      <button class="button" @click="handleSave" :disabled="!isFormValid">Save</button>
+      <button class="button" @click="handleSave" :disabled="!isFormValid">
+        {{ suggest && chosenRegimes.length > 1 ? `Save ${chosenRegimes.length} links` : "Save" }}
+      </button>
       <button class="button" @click="emit('close')">Cancel</button>
     </div>
   </popup>

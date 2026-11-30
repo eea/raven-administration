@@ -319,6 +319,71 @@ def assessmentdata_candidates():
                         'models': models})
 
 
+@assessmentdata_endpoint.route(f'{BASE}/suggest', methods=['GET'])
+@jwt_required_with_management_claim()
+@jwt_required_with_allnetworks_claim()
+def assessmentdata_suggest():
+    """Prefill for linking one sampling point: the regimes it could assess in a year.
+
+    Opened from a compliance run's "not linked to any assessment regime" line. The
+    regimes offered are the year's regimes for the point's own pollutant (anything else
+    is skipped as a pollutant mismatch), with those whose zone contains the station
+    marked -- the same zone test as the wizard's step 2. The assessment type is the one
+    the point was last linked with, else fixed.
+    """
+    point = request.args.get('sampling_point')
+    if not point:
+        raise BadRequest('sampling_point is required')
+    year = request.args.get('year', type=int)
+
+    with CursorFromPool() as cursor:
+        cursor.execute("""
+            SELECT sp.id, sp.pollutant_id, st.name AS station_name,
+                   COALESCE(NULLIF(p.notation, ''), p.label) AS pollutant,
+                   sp.report_to_eea AND st.report_to_eea AS reported,
+                   st.longitude IS NOT NULL AND st.latitude IS NOT NULL AS located,
+                   COALESCE((SELECT ad.assessmenttype FROM assessmentdata ad
+                              WHERE ad.sampling_point_id = sp.id
+                              ORDER BY ad.to_time DESC NULLS FIRST, ad.id LIMIT 1),
+                            'fixed') AS assessmenttype
+              FROM sampling_points sp
+              LEFT JOIN stations st      ON st.id = sp.station_id
+              LEFT JOIN eea_pollutants p ON p.id  = sp.pollutant_id
+             WHERE sp.id = %s
+        """, (point,))
+        found = cursor.fetchone()
+        if found is None:
+            raise BadRequest(f'Sampling point {point} does not exist.')
+
+        cursor.execute("""
+            SELECT ar.id, ar.zone_id, z.name AS zone_name,
+                   COALESCE(ot.notation, '?') || '/' || COALESCE(rm.notation, '?') AS objective,
+                   COALESCE(z.name, ar.zone_id, '?') || ' · ' ||
+                   COALESCE(NULLIF(p.notation, ''), p.label, '?') || ' · ' ||
+                   COALESCE(ot.notation, '?') || '/' || COALESCE(rm.notation, '?') ||
+                   COALESCE(' (' || ar.classification_year || ')', '') AS label,
+                   COALESCE(st.longitude IS NOT NULL AND st.latitude IS NOT NULL
+                            AND """ + IN_ZONE + """, false) AS in_zone,
+                   EXISTS (SELECT 1 FROM assessmentdata ad
+                            WHERE ad.assessment_regime_id = ar.id
+                              AND ad.sampling_point_id = sp.id
+                              AND ad.to_time IS NULL) AS linked
+              FROM sampling_points sp
+              JOIN assessment_regimes ar ON ar.pollutant_id = sp.pollutant_id
+              LEFT JOIN stations st              ON st.id = sp.station_id
+              LEFT JOIN zones z                  ON z.id  = ar.zone_id
+              LEFT JOIN eea_pollutants p         ON p.id  = ar.pollutant_id
+              LEFT JOIN eea_objectivetypes ot    ON ot.id = ar.objective_type_id
+              LEFT JOIN eea_reportingmetrics rm  ON rm.id = ar.reporting_metric_id
+             WHERE sp.id = %(point)s
+               AND (%(year)s IS NULL OR ar.classification_year = %(year)s)
+             ORDER BY 6 DESC, 5
+        """, {'point': point, 'year': year})
+        regimes = cursor.fetchall()
+
+    return jsonify({'sampling_point': found, 'year': year, 'regimes': regimes})
+
+
 # Every regime of a year x every reporting sampling point that measures the regime's
 # pollutant inside the regime's zone. The zone is matched by the station's coordinates,
 # since a sampling point carries no zone of its own; zones overlap (a PAH zone often

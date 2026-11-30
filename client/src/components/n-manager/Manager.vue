@@ -50,6 +50,12 @@ const props = defineProps({
   embedded: {
     type: Boolean,
     default: false
+  },
+  // Open the create form on arrival, filled with these values (a deep link's prefill).
+  // Passed to the crud component as its duplicate source.
+  initialAdd: {
+    type: Object,
+    default: null
   }
 });
 
@@ -72,6 +78,13 @@ onMounted(async () => {
   await loadData();
   await applyFocus();
 });
+
+const openInitialAdd = (prefill) => {
+  if (!prefill || !props.showAddButton) return;
+  duplicateSource.value = { ...prefill };
+  showAdd.value = true;
+};
+watch(() => props.initialAdd, openInitialAdd, { immediate: true });
 
 const loadData = async () => {
   data.value = await props.service.get();

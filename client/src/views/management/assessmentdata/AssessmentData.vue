@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref } from "vue";
+import { nextTick, onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
 import Manager from "../../../components/n-manager/Manager.vue";
 import CircleHover from "../../../components/CircleHover.vue";
@@ -29,10 +29,42 @@ const wizardYear = ref(Number(route.query.year) || null);
 // Remount Manager after linking so its row set reloads.
 const dataVersion = ref(0);
 
+// ?link=<sampling point>[&year=<y>] -- from a compliance run's "not linked" line: open
+// the create form for that point, with the regimes it could assess that year ticked.
+const initialAdd = ref(null);
+const prefillLink = async () => {
+  if (!route.query.link || props.embedded) return;
+  try {
+    const found = await Service.suggest(route.query.link, Number(route.query.year) || null);
+    initialAdd.value = {
+      assessmenttype: found.sampling_point.assessmenttype,
+      sampling_point_id: found.sampling_point.id,
+      _suggest: found
+    };
+    // Manager opens the form on the change; clear it so a remount (after linking) does not reopen it.
+    await nextTick();
+    initialAdd.value = null;
+  } catch {
+    // Request already surfaced the server message; the page works as usual.
+  }
+};
+
+// The form saves a suggested link to several regimes at once; that goes through
+// insert-many (all or nothing), one row per regime.
+const pageService = {
+  ...Service,
+  insert: async (o) => {
+    const { regimes, ...link } = o;
+    if (!Array.isArray(regimes)) return Service.insert(link);
+    return Service.insertMany(regimes.map((id) => ({ ...link, id: null, assessment_regime_id: id })));
+  }
+};
+
 onMounted(async () => {
   const lookups = await Service.lookups();
   options.value = pageOptions(lookups);
   if (route.query.wizard && !props.embedded) showGenerate.value = true;
+  await prefillLink();
 });
 </script>
 
@@ -40,8 +72,9 @@ onMounted(async () => {
   <generate-assessment-data v-if="!embedded" :show="showGenerate" :initial-year="wizardYear"
                             @close="showGenerate = false" @linked="dataVersion++" />
 
-  <Manager :key="dataVersion" name="Assessment data" :options="options" :service="Service"
-           :crud-component="AssessmentDataCrud" :embedded="embedded" @changed="emit('changed')">
+  <Manager :key="dataVersion" name="Assessment data" :options="options" :service="pageService"
+           :crud-component="AssessmentDataCrud" :embedded="embedded" :initial-add="initialAdd"
+           @changed="emit('changed')">
     <template v-if="!embedded" #toolbar>
       <CircleHover class="ml-1 self-center" title="Link sampling points by zone (also on Management → Assessment setup)"
                    @click="showGenerate = true">
