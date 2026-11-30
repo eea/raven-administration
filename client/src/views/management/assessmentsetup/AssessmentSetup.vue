@@ -3,6 +3,7 @@ import { yesNoNaLabel } from "../../../helpers/yesNoNa.js";
 import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import CommonLayout from "../../../components/CommonLayout.vue";
+import Confirm from "../../../components/Confirm.vue";
 import DataTable from "../../../components/DataTable.vue";
 import ComplianceFeedback from "../../../components/ComplianceFeedback.vue";
 import Eventy from "../../../helpers/eventy";
@@ -103,7 +104,40 @@ const missingLinks = ref(null);
 // Remount step 2 when step 1 changed the regimes, so it reloads its candidates.
 const linksVersion = ref(0);
 
-const onLinksCounted = ({ missing }) => (missingLinks.value = missing);
+const candidateRegimes = ref(null); // Set of regime ids step 2 has a point for; null until loaded
+const onLinksCounted = ({ missing, candidateRegimes: ids }) => {
+  missingLinks.value = missing;
+  candidateRegimes.value = new Set(ids ?? []);
+};
+
+// Regimes with no method and no sampling point that could be linked: no reporting point
+// measuring the pollutant lies inside the zone. Only a model or deleting them clears these.
+const strandedRegimes = computed(() => (candidateRegimes.value === null
+  ? []
+  : regimes.value.filter((r) => !linkCounts.value[r.id] && !candidateRegimes.value.has(r.id))));
+const regimeLabel = (r) => [r.zone, r.pollutant,
+  [r.objective_type, r.protection_target, r.reporting_metric].filter(Boolean).join(" / ")].filter(Boolean).join(" · ");
+
+const pendingDelete = ref(null);
+const escapeHtml = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const deleteText = computed(() => (pendingDelete.value
+  ? `<strong>${escapeHtml(regimeLabel(pendingDelete.value))}</strong><br>${escapeHtml(pendingDelete.value.id)}<br><br>` +
+    "Its links and compliance rows go with it."
+  : ""));
+
+const deleteRegime = async () => {
+  const r = pendingDelete.value;
+  pendingDelete.value = null;
+  if (!r) return;
+  try {
+    await RegimesService.delete({ ids: [r.id] });
+    Eventy.showHideMessage("Regime deleted.", "success", 2500);
+    await onRawRegimesOrLinksChanged();
+    rawVersion.value++;
+  } catch {
+    // Request already surfaced the server message.
+  }
+};
 // Remount the raw tables when a step itself wrote rows, so they show them. Not after an
 // edit made in a raw table -- that one already shows it, and would lose its state.
 const rawVersion = ref(0);
@@ -262,6 +296,8 @@ onMounted(async () => {
 <template>
   <common-layout>
     <linked-methods :show="!!linksRegime" :regime="linksRegime" @close="onLinksPopupClosed" />
+    <confirm :show="!!pendingDelete" title="Delete regime" :text="deleteText"
+             @close="pendingDelete = null" @ok="deleteRegime" />
 
     <div class="flex flex-wrap items-center gap-3 mb-2">
       <h1 class="font-display font-bold text-xl text-nord0">Assessment setup</h1>
@@ -335,6 +371,22 @@ onMounted(async () => {
           Open as full page <icon-open class="text-sm" />
         </button>
       </div>
+
+      <details v-if="view[2] === 'missing' && strandedRegimes.length"
+               class="mb-2 shrink-0 rounded border border-nord12/50 bg-nord12/10 px-3 py-2 text-xs">
+        <summary class="cursor-pointer text-nord0">
+          <strong>{{ strandedRegimes.length }} regime(s) have no sampling point that could be linked</strong>
+          — no reporting sampling point measuring the pollutant lies inside the zone, so they are not in the
+          table below and will report no compliance. Link a model, or delete the regime if the zone should not report it.
+        </summary>
+        <ul class="mt-2 max-h-48 overflow-auto divide-y divide-nord12/20">
+          <li v-for="r in strandedRegimes" :key="r.id" class="flex items-center gap-3 py-1">
+            <span class="flex-1 min-w-0 truncate" :title="r.id">{{ regimeLabel(r) }}</span>
+            <button class="text-nord10 hover:underline shrink-0" @click="linksRegime = r">Link model…</button>
+            <button class="text-nord11 hover:underline shrink-0" @click="pendingDelete = r">Delete</button>
+          </li>
+        </ul>
+      </details>
 
       <generate-assessment-data v-show="view[2] === 'missing'" :key="`links-${linksVersion}`" embedded :initial-year="year"
                                 @counted="onLinksCounted" @linked="onLinked" @back="step = 1" @next="step = 3" />

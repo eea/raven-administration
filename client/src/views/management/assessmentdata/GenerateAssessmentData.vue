@@ -85,7 +85,9 @@ const load = async () => {
     rows.value = found.rows ?? [];
     regimes.value = found.regimes ?? 0;
     loaded.value = true;
-    emit("counted", { missing: rows.value.length, regimes: regimes.value });
+    // Which regimes have a point to link, so the host can name the ones that have none.
+    emit("counted", { missing: rows.value.length, regimes: regimes.value,
+                      candidateRegimes: [...new Set(rows.value.map((r) => r.assessment_regime_id))] });
   } catch {
     Eventy.showHideMessage("Could not load the sampling points to link.", "error", 4000);
   } finally {
