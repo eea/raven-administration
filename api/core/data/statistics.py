@@ -264,7 +264,7 @@ class Statistics:
         See: eea-raven/docs-nilu/winter-avg-calculation.md for methodology notes.
         """
         sql = f"""
-        WITH {self._get_all_sampling_points_cte(pollutant)},
+        WITH {self._get_all_sampling_points_cte(pollutant, years_back=1)},
         winter_days AS (
             -- Oct, Nov, Dec of previous year
             SELECT sampling_point_id, time, val, cov
@@ -637,7 +637,7 @@ class Statistics:
             - coverage: Percentage of required years available (0-100%, based on 3-year requirement)
         """
         sql = f"""
-        WITH {self._get_all_sampling_points_cte(pollutant)},
+        WITH {self._get_all_sampling_points_cte(pollutant, years_back=2)},
         yearly_counts AS (
             SELECT 
                 asp.spo,
@@ -936,7 +936,7 @@ class Statistics:
         Returns ALL sampling points, with value=NULL for insufficient data.
         """
         sql = f"""
-        WITH {self._get_all_sampling_points_cte(pollutant)},
+        WITH {self._get_all_sampling_points_cte(pollutant, years_back=4)},
         aot40_data AS (
             SELECT 
                 asp.spo,
@@ -985,9 +985,14 @@ class Statistics:
     # Private Helper Methods
     # ============================================================================
 
-    def _get_all_sampling_points_cte(self, pollutant):
-        """Common CTE to get all sampling points for a pollutant"""
-        return """
+    def _get_all_sampling_points_cte(self, pollutant, years_back=0):
+        """Common CTE to get the sampling points for a pollutant that have data in the period.
+
+        The period is the selected year plus `years_back` earlier years (winter-avg reads the
+        previous autumn, P3Y/P5Y statistics read 3/5 years). Series without any observation
+        starting in that period (ended before it, started after it, or never got data) are left out.
+        """
+        return f"""
         all_sampling_points AS (
             SELECT DISTINCT
                 n.name as network, 
@@ -1001,6 +1006,12 @@ class Statistics:
             JOIN stations st ON sp.station_id = st.id
             JOIN networks n ON st.network_id = n.id
             WHERE LOWER(p.notation) = LOWER(%(pollutant)s)
+              AND EXISTS (
+                  SELECT 1 FROM observations o
+                  WHERE o.sampling_point_id = sp.id
+                    AND o.from_time >= make_date(%(year)s::int - {int(years_back)}, 1, 1)
+                    AND o.from_time < make_date(%(year)s::int + 1, 1, 1)
+              )
         )"""
 
     # ============================================================================
