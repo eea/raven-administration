@@ -6,7 +6,7 @@ const pageOptions = (lookups) => ({
   showRequiredAndoptionalSideBySideInCrud: false,
   properties: [
     // REQUIRED
-    { type: "text", label: "Id", prop: "id", placeholder: "str: A unique id", ...HELP.id, required: true, default: null, enableInEdit: false, showInGrid: true },
+    { type: "text", label: "Id", prop: "id", placeholder: "Leave empty to generate SPO_<EoI>_<pollutant>_<n>", ...HELP.id, required: false, default: null, enableInEdit: false, showInGrid: true },
     { type: "lookup", label: "Station", prop_id: "station_id", prop: "station", lookup: "stations", ...HELP.station, required: true, default: null, enableInEdit: true, showInGrid: true },
     { type: "lookup", label: "Time Resolution", prop_id: "time_resolution_id", prop: "time_resolution", required: true, lookup: "time_resolutions", default: null, enableInEdit: true, showInGrid: true },
     { type: "lookup", label: "Unit", prop_id: "unit_id", prop: "unit", required: true, lookup: "units", default: null, enableInEdit: true, showInGrid: true },

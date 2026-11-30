@@ -14,14 +14,15 @@ place and validated before write rather than discovered by the EEA's QC.
     AssessmentMethodId  MOD_<specific> | OBE_<specific>          (models only)
     PlanId              PLA_<ZoneId>[_<PollutantId>_<ObjectiveType>_<ProtectionTarget>_<ReportingMetric>]
 
-One more is generated here without being mandated at all:
+Two more are generated here without being mandated at all:
 
     ProcessId           SPP_<MeasurementType>[_<Method>[_<Equipment>]]   (SPP_02)
+    AssessmentMethodId  SPO_<StationEoICode>_<PollutantId>_<idx>         (SPO_02, new sampling points)
 
-AQR3 leaves SPP_02's format to the data provider, so it is built in one place for
-consistency between the loader and the Sampling Processes screen but deliberately has
-no `PATTERNS` entry -- `validate_identifier` must keep accepting an operator's own
-choice of name.
+AQR3 leaves SPP_02's and SPO_02's formats to the data provider, so they are built in
+one place for consistency but deliberately have no `PATTERNS` entry --
+`validate_identifier` must keep accepting an operator's own choice of name. A sampling
+point id is only generated for a point created without one; existing ids are persistent.
 
 The separator must be an underscore for the fully mandatory ones. Everything is
 derived from its inputs, so regenerating always yields the same identifier.
@@ -40,10 +41,14 @@ SEP = '_'
 # SPP_02 ProcessId is varchar(150) in the guide, but processes.id is varchar(100), so
 # the column is the binding limit.
 MAX_LEN = {'ARE': 50, 'ATT': 50, 'SCE': 50, 'PLA': 50, 'SPOref': 32, 'MOD': 50, 'OBE': 50,
-           'SPP': 100, 'SRS': 50}
+           'SPP': 100, 'SRS': 50, 'SPO': 50}
 
 # SRSId's ordering index, like the other fully mandatory ones: max length 2.
 SRS_INDEX_MAX = 99
+
+# A generated sampling point id's ordering index starts at 100, as in the guide's
+# example (SPO_DUST0003_0008_100) and the e-Reporting convention it comes from.
+SPO_INDEX_MIN, SPO_INDEX_MAX = 100, 999
 
 
 class IdentifierError(ValueError):
@@ -255,6 +260,34 @@ class EEAIDGenerator:
             raise IdentifierError(
                 f'SamplingPointReferenceId {identifier!r} exceeds '
                 f'{MAX_LEN["SPOref"]} characters (SPO_03 is varchar(32))')
+        return identifier
+
+    @staticmethod
+    def generate_sampling_point_id(station_eoi_code, pollutant_id, index=SPO_INDEX_MIN) -> str:
+        """A new sampling point's AQR3 SPO_02 AssessmentMethodId.
+
+        SPO_02 is free ("given by data provider"), so this is only Raven's default for a
+        point created without one, in the shape of the guide's example and with the
+        pollutant as four digits like the mandatory formats (4sFera, 2026-11-25). An
+        existing id is never rebuilt: it is persistent across reporting years.
+
+        >>> EEAIDGenerator.generate_sampling_point_id('DUST0003', 8, 100)
+        'SPO_DUST0003_0008_100'
+        """
+        index = int(index)
+        if not SPO_INDEX_MIN <= index <= SPO_INDEX_MAX:
+            raise IdentifierError(
+                f'The sampling point ordering index must be {SPO_INDEX_MIN}-{SPO_INDEX_MAX}, got {index}')
+        identifier = SEP.join([
+            'SPO',
+            _part(station_eoi_code, 'StationEoICode'),
+            f'{int(pollutant_id):04d}',
+            str(index),
+        ])
+        if len(identifier) > MAX_LEN['SPO']:
+            raise IdentifierError(
+                f'AssessmentMethodId {identifier!r} exceeds {MAX_LEN["SPO"]} characters '
+                f'(SPO_02 is varchar(50))')
         return identifier
 
     @staticmethod

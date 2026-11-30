@@ -6,7 +6,8 @@ from core.jwt_ext_custom import jwt_required_with_management_claim
 from core.query import Q, DeleteModel, vocab_option
 from core.query_access import Access
 from core.eea.id_generator import (EEAIDGenerator, IdentifierError,
-                                   SEP, validate_identifier)
+                                   SEP, SPO_INDEX_MAX, SPO_INDEX_MIN,
+                                   validate_identifier)
 
 
 samplingpoints_endpoint = Blueprint('samplingpoints', __name__)
@@ -94,6 +95,34 @@ def samplingpoints_lookups():
         })
 
 
+def _new_sampling_point_id(cursor, model):
+    """AQR3 SPO_02 AssessmentMethodId for a sampling point created without one.
+
+    SPO_<StationEoICode>_<PollutantId, 4 digits>_<n>, the shape of the guide's example
+    (SPO_DUST0003_0008_100), with the lowest free index from 100. SPO_02 is free, so a
+    typed id is kept as typed and this only fills an empty one; an existing point's id
+    is never rebuilt, since it is persistent across reporting years.
+    """
+    cursor.execute("SELECT station_eoi_code FROM stations WHERE id = %s", (model.station_id,))
+    eoi = ((cursor.fetchone() or {}).get('station_eoi_code') or '').strip()
+    hint = ('Type an Id, or give the station an EoI code and the point an EEA pollutant '
+            'to have it generated as SPO_<StationEoICode>_<PollutantId>_<n>.')
+    if not eoi or not model.pollutant_id or model.pollutant_id <= 0:
+        raise BadRequest(f'The sampling point has no Id. {hint}')
+
+    prefix = SEP.join(['SPO', eoi, f'{int(model.pollutant_id):04d}'])
+    cursor.execute("SELECT id FROM sampling_points WHERE id LIKE %s",
+                   (prefix.replace('_', r'\_') + r'\_%',))
+    used = {r['id'].rsplit(SEP, 1)[1] for r in cursor.fetchall()}
+    index = next((n for n in range(SPO_INDEX_MIN, SPO_INDEX_MAX + 1) if str(n) not in used), None)
+    if index is None:
+        raise BadRequest(f'All indexes of {prefix}_<n> are taken. Type an Id.')
+    try:
+        return EEAIDGenerator.generate_sampling_point_id(eoi, model.pollutant_id, index)
+    except IdentifierError as e:
+        raise BadRequest(f'{e}. {hint}')
+
+
 def _reference_id(cursor, model):
     """AQR3 SPO_03 SamplingPointReferenceId for a sampling point about to be written.
 
@@ -150,6 +179,8 @@ def _reference_id(cursor, model):
 def samplingpoints_update():
     with CursorFromPool() as cursor:
         model = SamplingPointsModel(**request.json)
+        if not model.id:
+            raise BadRequest('id is required to update a sampling point')
 
         if not Access.to_sampling_point(model.id):
             raise BadRequest("Access denied for samplingpoint")
@@ -196,6 +227,9 @@ def samplingpoints_insert():
         if not Access.to_station(model.station_id):
             raise BadRequest("Access denied for station")
 
+        # The id first: the reference id's free-index lookup excludes this point by id.
+        if not model.id:
+            model.id = _new_sampling_point_id(cursor, model)
         model.sampling_point_reference_id = _reference_id(cursor, model)
 
         sql = """
@@ -219,7 +253,7 @@ def samplingpoints_insert():
         if cursor.rowcount == 0:
             raise BadRequest("Could not insert for id " + model.id)
 
-        return jsonify({"msg": "Sampling point created successfully"})
+        return jsonify({"msg": f"Sampling point {model.id} created successfully", "id": model.id})
 
 
 @samplingpoints_endpoint.route('/api/management/samplingpoints/delete', methods=['POST'])

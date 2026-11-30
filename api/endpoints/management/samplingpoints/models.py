@@ -1,10 +1,13 @@
 from core.base_model import RavenBaseModel
 from typing import Optional
+from pydantic import field_validator
 from core.reporting.aqr3.yesno import YesNoNARequired
 
 
 class SamplingPointsModel(RavenBaseModel):
-    id: str
+    # AQR3 SPO_02 AssessmentMethodId. Left empty on insert, the route generates
+    # SPO_<StationEoICode>_<PollutantId, 4 digits>_<n>; never rebuilt afterwards.
+    id: Optional[str] = None
     sampling_point_reference_id: Optional[str] = None
     # The sampling point's active period. from_time is the default AQR3 SPL_03
     # LocationBegin, used whenever sampling_point_locations holds no override for
@@ -34,6 +37,14 @@ class SamplingPointsModel(RavenBaseModel):
     # Intent, ANDed with the station's own flag. Defaults true so an existing client
     # that does not send the field keeps the behaviour it had before the flag existed.
     report_to_eea: bool = True
+
+    @field_validator('id', mode='before')
+    @classmethod
+    def _blank_id_is_none(cls, v):
+        if v is None:
+            return None
+        v = str(v).strip()
+        return v or None
 
     def __getitem__(self, key):
         return super().__getattribute__(key)
