@@ -185,7 +185,7 @@ const getmodules = () => {
         { name: "Statistics", comp: "Statistics", show: jwt.data },
         { name: "Exceedances", comp: "DataExceedances", show: jwt.data },
         { name: "Map", comp: "Map", show: jwt.data },
-        { name: "R Notebook", comp: "RNotebook", show: jwt.data }
+        { name: "R Notebook", comp: "RNotebook", show: jwt.management && jwt.allnetworks }
       ]
     },
     {

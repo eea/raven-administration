@@ -1,6 +1,6 @@
 # api/r_runner/routes.py
 from flask import Blueprint, request, jsonify, current_app
-from flask_jwt_extended import jwt_required
+from core.jwt_ext_custom import jwt_required_with_management_claim, jwt_required_with_allnetworks_claim
 from werkzeug.exceptions import BadRequest
 import requests
 import subprocess
@@ -13,6 +13,15 @@ R_API_TIMEOUT = 300  # 5 minutes timeout for R operations
 # Always use the rfiles folder relative to the project root
 RFILES_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '../../../rfiles'))
 os.makedirs(RFILES_DIR, exist_ok=True)
+
+
+def _rfile_path(filename: str) -> str:
+    """The path of filename inside RFILES_DIR. Rejects names that would point outside it
+    (e.g. "../app.py" or an absolute path)."""
+    path = os.path.realpath(os.path.join(RFILES_DIR, filename))
+    if os.path.commonpath([path, os.path.realpath(RFILES_DIR)]) != os.path.realpath(RFILES_DIR)             or path == os.path.realpath(RFILES_DIR):
+        raise BadRequest("Invalid filename")
+    return path
 
 # Base URL of the R API
 R_API_URL = os.environ.get('R_API_URL', 'http://127.0.0.1:8888')
@@ -86,7 +95,8 @@ def ensure_ravendb_conn() -> bool:
 
 # List objects in R workspace
 @r_notebook_endpoint.route('/api/rnotebook/ls', methods=['GET'])
-@jwt_required()
+@jwt_required_with_management_claim()
+@jwt_required_with_allnetworks_claim()
 def r_ls():
     try:
         resp = requests.get(f"{R_API_URL}/ls", timeout=R_API_TIMEOUT)
@@ -97,7 +107,8 @@ def r_ls():
 
 # Run arbitrary R code
 @r_notebook_endpoint.route('/api/rnotebook/run', methods=['POST'])
-@jwt_required()
+@jwt_required_with_management_claim()
+@jwt_required_with_allnetworks_claim()
 def r_run():
     # Make sure ravendb_conn exists in the R session before running arbitrary code
     if not ensure_ravendb_conn():
@@ -117,7 +128,8 @@ def r_run():
 
 # Reset R workspace
 @r_notebook_endpoint.route('/api/rnotebook/reset', methods=['POST'])
-@jwt_required()
+@jwt_required_with_management_claim()
+@jwt_required_with_allnetworks_claim()
 def r_reset():
     try:
         resp = requests.post(f"{R_API_URL}/reset", timeout=R_API_TIMEOUT)
@@ -128,7 +140,8 @@ def r_reset():
 
 # Upload a file to R workspace
 @r_notebook_endpoint.route('/api/rnotebook/files/upload', methods=['POST'])
-@jwt_required()
+@jwt_required_with_management_claim()
+@jwt_required_with_allnetworks_claim()
 def r_upload_file():
     if 'file' not in request.files:
         return jsonify({"msg": "No file uploaded"}), 400
@@ -142,7 +155,8 @@ def r_upload_file():
 
 # Download a file from R workspace
 @r_notebook_endpoint.route('/api/rnotebook/files/download', methods=['GET'])
-@jwt_required()
+@jwt_required_with_management_claim()
+@jwt_required_with_allnetworks_claim()
 def r_download_file():
     name = request.args.get('name')
     if not name:
@@ -157,15 +171,15 @@ def r_download_file():
 
 # Import a saved .R file into the R persistent session (.PERSIST_ENV)
 @r_notebook_endpoint.route('/api/rnotebook/import', methods=['POST'])
-@jwt_required()
+@jwt_required_with_management_claim()
+@jwt_required_with_allnetworks_claim()
 def r_import_file():
     data = request.get_json(force=True)
     filename = data.get('filename')
     if not filename:
         return jsonify({"msg": "No filename provided"}), 400
 
-    # ensure file path is inside RFILES_DIR
-    safe_path = os.path.join(RFILES_DIR, filename)
+    safe_path = _rfile_path(filename)
     if not os.path.isfile(safe_path):
         return jsonify({"msg": "File not found"}), 404
 
@@ -187,15 +201,17 @@ def r_import_file():
         return jsonify({"msg": str(e)}), 500
     
 @r_notebook_endpoint.route('/api/rnotebook/rfiles', methods=['GET'])
-@jwt_required()
+@jwt_required_with_management_claim()
+@jwt_required_with_allnetworks_claim()
 def list_rfiles():
     files = [f for f in os.listdir(RFILES_DIR) if f.endswith('.R')]
     return jsonify(files)
 
 @r_notebook_endpoint.route('/api/rnotebook/rfiles/<filename>', methods=['GET'])
-@jwt_required()
+@jwt_required_with_management_claim()
+@jwt_required_with_allnetworks_claim()
 def get_rfile(filename):
-    path = os.path.join(RFILES_DIR, filename)
+    path = _rfile_path(filename)
     if not os.path.isfile(path):
         from flask import abort
         abort(404)
@@ -204,7 +220,8 @@ def get_rfile(filename):
     return jsonify({'filename': filename, 'content': content})
 
 @r_notebook_endpoint.route('/api/rnotebook/rfiles', methods=['POST'])
-@jwt_required()
+@jwt_required_with_management_claim()
+@jwt_required_with_allnetworks_claim()
 def save_rfile():
     data = request.get_json()
     filename = data.get('filename')
@@ -214,20 +231,21 @@ def save_rfile():
         abort(400)
     if not filename.endswith('.R'):
         filename += '.R'
-    path = os.path.join(RFILES_DIR, filename)
+    path = _rfile_path(filename)
     with open(path, 'w', encoding='utf-8') as f:
         f.write(content)
     return jsonify({'success': True, 'filename': filename})
 
 @r_notebook_endpoint.route('/api/rnotebook/rfiles/<filename>', methods=['PUT'])
-@jwt_required()
+@jwt_required_with_management_claim()
+@jwt_required_with_allnetworks_claim()
 def update_rfile(filename):
     data = request.get_json()
     content = data.get('content')
     if not content:
         from flask import abort
         abort(400)
-    path = os.path.join(RFILES_DIR, filename)
+    path = _rfile_path(filename)
     if not os.path.isfile(path):
         from flask import abort
         abort(404)
@@ -236,9 +254,10 @@ def update_rfile(filename):
     return jsonify({'success': True, 'filename': filename})
 
 @r_notebook_endpoint.route('/api/rnotebook/rfiles/<filename>', methods=['DELETE'])
-@jwt_required()
+@jwt_required_with_management_claim()
+@jwt_required_with_allnetworks_claim()
 def delete_rfile(filename):
-    path = os.path.join(RFILES_DIR, filename)
+    path = _rfile_path(filename)
     if not os.path.isfile(path):
         from flask import abort
         abort(404)
@@ -292,7 +311,8 @@ def run_r_code(r_code: str) -> str:
             os.remove(tmp_path)
 
 @r_notebook_endpoint.route('/api/rnotebook/run_r', methods=['POST'])
-@jwt_required()  # require auth
+@jwt_required_with_management_claim()
+@jwt_required_with_allnetworks_claim()
 def run_r():
     data = request.get_json()
 
