@@ -99,7 +99,7 @@ def plugin_catalog():
         resp = requests.get(registry_url, timeout=10)
         resp.raise_for_status()
         return jsonify(resp.json())
-    except requests.RequestException as e:
+    except (requests.RequestException, ValueError) as e:
         logger.error(f'Failed to fetch plugin catalog: {e}')
         return jsonify([])
 
@@ -220,6 +220,11 @@ def uninstall_plugin(plugin_id: str):
     api_dir = os.path.join(_API_PLUGINS_DIR, plugin_id)
     had_backend = os.path.isfile(os.path.join(api_dir, '__init__.py'))
 
+    # Registry row first: the loader skips folders without a row, so if removing the
+    # files fails below, the plugin still stays uninstalled after a restart.
+    with CursorFromPool() as cursor:
+        cursor.execute("DELETE FROM plugin_registry WHERE id = %s", (plugin_id,))
+
     # Remove API plugin directory (includes client.js and any backend code)
     if os.path.isdir(api_dir):
         shutil.rmtree(api_dir)
@@ -230,9 +235,6 @@ def uninstall_plugin(plugin_id: str):
     if os.path.isdir(client_dir):
         shutil.rmtree(client_dir)
         logger.info(f'Plugin {plugin_id}: removed client dir {client_dir}')
-
-    with CursorFromPool() as cursor:
-        cursor.execute("DELETE FROM plugin_registry WHERE id = %s", (plugin_id,))
 
     return jsonify({"success": True, "restart_required": had_backend})
 
