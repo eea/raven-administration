@@ -26,11 +26,12 @@ const EEA_CHOICES = [
   { action: "-1", label: "Not valid (-1)", valid: false },
   { action: "1", label: "Valid (1)", valid: true },
   { action: "2", label: "Valid, below detection limit (2)", valid: true },
-  { action: "3", label: "Valid, 0.5*detection limit (3)", valid: true }
+  { action: "3", label: "Valid, 0.5*detection limit (3)", valid: true },
+  { action: "4", label: "Valid, but Ozone only using CCQM.O3.2019 (4)", valid: true }
 ];
 
 // Only worth a filter box once scanning the list by eye stops being practical. The nilu-qa
-// plugin contributes 36 flags; the EEA fallback is 5 and stays as it was.
+// plugin contributes 36 flags; the EEA fallback is 6 and stays as it was.
 const FILTER_THRESHOLD = 10;
 
 const filter = ref("");

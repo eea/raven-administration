@@ -285,7 +285,7 @@ const onContextMenuAction = async ({ action, data }) => {
     return;
   }
   // Default EEA validation flag actions
-  if (["-99", "-1", "1", "2", "3"].includes(action)) {
+  if (["-99", "-1", "1", "2", "3", "4"].includes(action)) {
     const flag = parseInt(action);
     await onValidate(flag, data?.row);
   }

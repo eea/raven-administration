@@ -277,11 +277,11 @@ CREATE MATERIALIZED VIEW public.observations_winter_season AS
     now() AS created
    FROM ( SELECT timevalues.sampling_point_id,
             date_trunc('year'::text, timevalues.from_time) AS "time",
-            round(avg(timevalues.value) FILTER (WHERE (timevalues.observationvalidity_id = ANY (ARRAY[1, 2, 3]))), 10) AS val,
-            round(min(timevalues.value) FILTER (WHERE (timevalues.observationvalidity_id = ANY (ARRAY[1, 2, 3]))), 10) AS min,
-            round(max(timevalues.value) FILTER (WHERE (timevalues.observationvalidity_id = ANY (ARRAY[1, 2, 3]))), 10) AS max,
+            round(avg(timevalues.value) FILTER (WHERE (timevalues.observationvalidity_id = ANY (ARRAY[1, 2, 3, 4]))), 10) AS val,
+            round(min(timevalues.value) FILTER (WHERE (timevalues.observationvalidity_id = ANY (ARRAY[1, 2, 3, 4]))), 10) AS min,
+            round(max(timevalues.value) FILTER (WHERE (timevalues.observationvalidity_id = ANY (ARRAY[1, 2, 3, 4]))), 10) AS max,
             (count(timevalues.value))::integer AS count_all,
-            (count(timevalues.value) FILTER (WHERE (timevalues.observationvalidity_id = ANY (ARRAY[1, 2, 3]))))::integer AS count_valid,
+            (count(timevalues.value) FILTER (WHERE (timevalues.observationvalidity_id = ANY (ARRAY[1, 2, 3, 4]))))::integer AS count_valid,
             (count(*) FILTER (WHERE (timevalues.observationverification_id = 1)))::integer AS count_verified
            FROM timevalues
           GROUP BY timevalues.sampling_point_id, (date_trunc('year'::text, timevalues.from_time))) a,
