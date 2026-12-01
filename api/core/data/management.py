@@ -230,14 +230,34 @@ class Management:
         self.df = self._rename_out(DataFrame(rows))
 
     def generic_insert(self):
+        """Insert the parsed rows, updating rows whose primary key already exists, so
+        that importing an exported file again does not fail on the key."""
+        columns = list(self.df_schema.column_name)
         sql = f"""
           insert into {self.table_name}
-          ({','.join(self.df_schema.column_name)})
+          ({','.join(columns)})
           values
           ({','.join(self.df_schema.prop_insert)})
         """
+        pk = self.__primary_key()
+        if pk and all(c in columns for c in pk):
+            updates = [c for c in columns if c not in pk]
+            if updates:
+                sql += f" on conflict ({','.join(pk)}) do update set " +                        ', '.join(f'{c} = excluded.{c}' for c in updates)
+            else:
+                sql += f" on conflict ({','.join(pk)}) do nothing"
 
         self.sql_insert(sql)
+
+    def __primary_key(self):
+        self.cursor.execute("""
+            select a.attname as column_name
+            from pg_index i
+            join pg_attribute a on a.attrelid = i.indrelid and a.attnum = any(i.indkey)
+            where i.indrelid = %(table)s::regclass and i.indisprimary
+            order by array_position(i.indkey, a.attnum)
+        """, {"table": self.table_name})
+        return [r["column_name"] for r in self.cursor.fetchall()]
 
     def sql_insert(self, sql):
         # convert NaN to None so that insert works as expected. Type must be object for None to be set
