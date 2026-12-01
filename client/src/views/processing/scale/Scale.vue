@@ -162,8 +162,13 @@ const openCrud = async (row, edit) => {
   showCrud.value = true;
 };
 
-const onShowAdd = () =>
-  openCrud({ sampling_point_id: timeserieId.value, gas_concentration: lastRow.value?.gas_concentration ?? null }, false);
+const onShowAdd = () => {
+  if (!timeserieId.value) {
+    Eventy.showHideMessage("Choose a sampling point first.", "warning", 4000);
+    return;
+  }
+  return openCrud({ sampling_point_id: timeserieId.value, gas_concentration: lastRow.value?.gas_concentration ?? null }, false);
+};
 
 const onSaveCrud = async (items) => {
   const list = Array.isArray(items) ? items : [items];

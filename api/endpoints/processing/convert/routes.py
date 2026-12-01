@@ -151,7 +151,7 @@ def convert_timeseries():
 @jwt_required_with_processing_claim()
 def convert_download():
     """Download conversions as CSV"""
-    from core.utils import download_csv
+    from core.utils import U
 
     with CursorFromPool() as cursor:
         with_network_sql, n_param = Q.with_networks_by_access_as_sql()
@@ -176,7 +176,7 @@ def convert_download():
             order by LOWER(st.name), LOWER(po.notation), LOWER(ti.label)
         """, n_param)
         conversions = cursor.fetchall()
-        return download_csv(conversions, "conversions.csv")
+        return U.dataframe_to_csv_response([dict(r) for r in conversions], "conversions.csv")
 
 
 def __has_no_access(id):

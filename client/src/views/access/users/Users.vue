@@ -15,7 +15,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <Manager name="Users" :options="options" :service="Service" :crud-component="Crud" />
+  <Manager name="Users" :options="options" :service="Service" :crud-component="Crud" :show-download-button="false" />
 </template>
 
 <style></style>

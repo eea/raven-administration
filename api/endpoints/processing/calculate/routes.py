@@ -153,7 +153,7 @@ def calculate_timeseries():
 @jwt_required_with_processing_claim()
 def calculate_download():
     """Download calculations as CSV"""
-    from core.utils import download_csv
+    from core.utils import U
 
     with CursorFromPool() as cursor:
         with_network_sql, n_param = Q.with_networks_by_access_as_sql()
@@ -187,7 +187,7 @@ def calculate_download():
             order by LOWER(spo_pri.station), LOWER(spo_pri.notation)
         """, n_param)
         calculations = cursor.fetchall()
-        return download_csv(calculations, "calculations.csv")
+        return U.dataframe_to_csv_response([dict(r) for r in calculations], "calculations.csv")
 
 
 def __get_sampling_points_from_id(id):

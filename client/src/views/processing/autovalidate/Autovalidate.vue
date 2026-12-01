@@ -12,5 +12,5 @@ onMounted(async () => {
 });
 </script>
 <template>
-  <Manager name="Auto validate" :options="options" :service="Service" :show-upload-button="false" />
+  <Manager name="Auto validate" :options="options" :service="Service" :show-upload-button="false" :show-download-button="false" />
 </template>
