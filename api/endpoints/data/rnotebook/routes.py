@@ -1,12 +1,9 @@
 # api/r_runner/routes.py
-from flask import Blueprint, request, jsonify, current_app
-from core.jwt_ext_custom import jwt_required_with_management_claim, jwt_required_with_allnetworks_claim
+from flask import Blueprint, request, jsonify
+from core.jwt_ext_custom import jwt_required_with_data_claim, jwt_required_with_allnetworks_claim
 from werkzeug.exceptions import BadRequest
 import requests
-import subprocess
-import tempfile
 import os
-from urllib.parse import urlparse, unquote
 
 R_API_TIMEOUT = 300  # 5 minutes timeout for R operations
 
@@ -18,8 +15,13 @@ os.makedirs(RFILES_DIR, exist_ok=True)
 def _rfile_path(filename: str) -> str:
     """The path of filename inside RFILES_DIR. Rejects names that would point outside it
     (e.g. "../app.py" or an absolute path)."""
-    path = os.path.realpath(os.path.join(RFILES_DIR, filename))
-    if os.path.commonpath([path, os.path.realpath(RFILES_DIR)]) != os.path.realpath(RFILES_DIR)             or path == os.path.realpath(RFILES_DIR):
+    root = os.path.realpath(RFILES_DIR)
+    path = os.path.realpath(os.path.join(root, filename))
+    try:
+        inside = path != root and os.path.commonpath([path, root]) == root
+    except ValueError:  # another drive on Windows
+        inside = False
+    if not inside:
         raise BadRequest("Invalid filename")
     return path
 
@@ -28,74 +30,57 @@ R_API_URL = os.environ.get('R_API_URL', 'http://127.0.0.1:8888')
 
 r_notebook_endpoint = Blueprint('r_notebook', __name__)
 
-def ensure_ravendb_conn() -> bool:
-    """Ensure an R connection object named `ravendb_conn` exists in the R session.
+# R code that makes sure `ravendb_conn` in the shared R session is a connection of the
+# read-only notebook role. The R service connects with its own PG* environment
+# (PGHOST, PGPORT, PGDATABASE, PGUSER, PGPASSWORD); the API never sends credentials.
+# A connection that can read the users table, or is not read-only, is refused. That
+# also closes a connection made by an older API version with the app's own
+# credentials, which would otherwise live on in the session.
+ENSURE_CONN_R = r"""
+ravendb_conn <- local({
+  check <- function(con) tryCatch(
+    DBI::dbIsValid(con) && isTRUE(DBI::dbGetQuery(con,
+      "select not has_table_privilege('public.users', 'SELECT')
+              and current_setting('transaction_read_only') = 'on' as ok")$ok[1]),
+    error = function(e) FALSE)
+  old <- get0("ravendb_conn", envir = parent.env(environment()), inherits = FALSE)
+  if (!is.null(old) && inherits(old, "DBIConnection") && check(old)) {
+    old
+  } else {
+    if (inherits(old, "DBIConnection")) try(DBI::dbDisconnect(old), silent = TRUE)
+    con <- tryCatch(DBI::dbConnect(RPostgres::Postgres()), error = function(e)
+      stop("R Notebook: no database connection. Set PGHOST, PGPORT, PGDATABASE, PGUSER ",
+           "and PGPASSWORD on the R service (", conditionMessage(e), ")", call. = FALSE))
+    if (!check(con)) {
+      try(DBI::dbDisconnect(con), silent = TRUE)
+      stop("R Notebook: refused the database connection, its user can read accounts or ",
+           "write. Use the read-only role from sql/r_readonly_role.sql.", call. = FALSE)
+    }
+    con
+  }
+})
+invisible(NULL)
+"""
 
-    - Calls the R runner `/ls` endpoint and checks for `ravendb_conn`.
-    - If missing, parses DB_URI from config or environment and posts a `/run` command
-      to create `ravendb_conn` with dbConnect(RPostgres::Postgres(), ...).
 
-    Returns True if the object exists or was created successfully, False otherwise.
-    """
+def ensure_ravendb_conn():
+    """Ensure `ravendb_conn` in the R session is a read-only notebook connection.
+
+    Returns None when it is, or an error message for the user."""
     try:
-        resp = requests.get(f"{R_API_URL}/ls", timeout=R_API_TIMEOUT)
+        resp = requests.post(f"{R_API_URL}/run", json={"code": ENSURE_CONN_R}, timeout=R_API_TIMEOUT)
         resp.raise_for_status()
-        objs = resp.json()
-    except requests.RequestException:
-        return False
-
-    # Typical /ls returns a list of object names
-    if isinstance(objs, list) and 'ravendb_conn' in objs:
-        return True
-    # Some implementations might return a dict with an objects list
-    if isinstance(objs, dict):
-        if 'ravendb_conn' in objs.get('objects', []) or 'ravendb_conn' in objs:
-            return True
-
-    # Not present: build DB connection code from DB_URI
-    try:
-        db_uri = None
-        # Prefer flask config if available in request context
-        try:
-            db_uri = current_app.config.get('DB_URI')
-        except RuntimeError:
-            db_uri = None
-        if not db_uri:
-            db_uri = os.environ.get('DB_URI')
-        if not db_uri:
-            return False
-
-        parsed = urlparse(db_uri)
-        user = unquote(parsed.username) if parsed.username else ''
-        password = unquote(parsed.password) if parsed.password else ''
-        host = parsed.hostname or 'localhost'
-        port = parsed.port or 5432
-        dbname = parsed.path.lstrip('/') if parsed.path else ''
-
-        # R code to create the connection object. Load only required packages.
-        code = (
-            'library(RPostgres)\n'
-            'library(DBI)\n'
-            'ravendb_conn <- dbConnect(RPostgres::Postgres(),\n'
-            f'                     dbname = "{dbname}",\n'
-            f'                     host = "{host}",\n'
-            f'                     port = {port},\n'
-            f'                     user = "{user}",\n'
-            f'                     password = "{password}")'
-        )
-
-        resp = requests.post(f"{R_API_URL}/run", json={"code": code}, timeout=R_API_TIMEOUT)
-        try:
-            resp.raise_for_status()
-            return True
-        except requests.RequestException:
-            return False
-    except Exception:
-        return False
+        result = resp.json()
+    except (requests.RequestException, ValueError) as e:
+        return f"R service unavailable: {e}"
+    error = result.get("error") if isinstance(result, dict) else None
+    if isinstance(error, list):
+        error = " ".join(str(e) for e in error)
+    return error or None
 
 # List objects in R workspace
 @r_notebook_endpoint.route('/api/rnotebook/ls', methods=['GET'])
-@jwt_required_with_management_claim()
+@jwt_required_with_data_claim()
 @jwt_required_with_allnetworks_claim()
 def r_ls():
     try:
@@ -107,12 +92,13 @@ def r_ls():
 
 # Run arbitrary R code
 @r_notebook_endpoint.route('/api/rnotebook/run', methods=['POST'])
-@jwt_required_with_management_claim()
+@jwt_required_with_data_claim()
 @jwt_required_with_allnetworks_claim()
 def r_run():
     # Make sure ravendb_conn exists in the R session before running arbitrary code
-    if not ensure_ravendb_conn():
-        return jsonify({"msg": "Could not ensure ravendb_conn in R session"}), 500
+    conn_error = ensure_ravendb_conn()
+    if conn_error:
+        return jsonify({"msg": conn_error}), 500
 
     data = request.get_json(force=True)
     code = data.get('code', '')
@@ -128,7 +114,7 @@ def r_run():
 
 # Reset R workspace
 @r_notebook_endpoint.route('/api/rnotebook/reset', methods=['POST'])
-@jwt_required_with_management_claim()
+@jwt_required_with_data_claim()
 @jwt_required_with_allnetworks_claim()
 def r_reset():
     try:
@@ -140,7 +126,7 @@ def r_reset():
 
 # Upload a file to R workspace
 @r_notebook_endpoint.route('/api/rnotebook/files/upload', methods=['POST'])
-@jwt_required_with_management_claim()
+@jwt_required_with_data_claim()
 @jwt_required_with_allnetworks_claim()
 def r_upload_file():
     if 'file' not in request.files:
@@ -155,7 +141,7 @@ def r_upload_file():
 
 # Download a file from R workspace
 @r_notebook_endpoint.route('/api/rnotebook/files/download', methods=['GET'])
-@jwt_required_with_management_claim()
+@jwt_required_with_data_claim()
 @jwt_required_with_allnetworks_claim()
 def r_download_file():
     name = request.args.get('name')
@@ -171,7 +157,7 @@ def r_download_file():
 
 # Import a saved .R file into the R persistent session (.PERSIST_ENV)
 @r_notebook_endpoint.route('/api/rnotebook/import', methods=['POST'])
-@jwt_required_with_management_claim()
+@jwt_required_with_data_claim()
 @jwt_required_with_allnetworks_claim()
 def r_import_file():
     data = request.get_json(force=True)
@@ -192,6 +178,10 @@ def r_import_file():
     if not content:
         return jsonify({"msg": "Empty file"}), 400
 
+    conn_error = ensure_ravendb_conn()
+    if conn_error:
+        return jsonify({"msg": conn_error}), 500
+
     # Post the file content to the R API /run endpoint so it's evaluated in .PERSIST_ENV
     try:
         resp = requests.post(f"{R_API_URL}/run", json={"code": content}, timeout=R_API_TIMEOUT)
@@ -201,14 +191,14 @@ def r_import_file():
         return jsonify({"msg": str(e)}), 500
     
 @r_notebook_endpoint.route('/api/rnotebook/rfiles', methods=['GET'])
-@jwt_required_with_management_claim()
+@jwt_required_with_data_claim()
 @jwt_required_with_allnetworks_claim()
 def list_rfiles():
     files = [f for f in os.listdir(RFILES_DIR) if f.endswith('.R')]
     return jsonify(files)
 
 @r_notebook_endpoint.route('/api/rnotebook/rfiles/<filename>', methods=['GET'])
-@jwt_required_with_management_claim()
+@jwt_required_with_data_claim()
 @jwt_required_with_allnetworks_claim()
 def get_rfile(filename):
     path = _rfile_path(filename)
@@ -220,7 +210,7 @@ def get_rfile(filename):
     return jsonify({'filename': filename, 'content': content})
 
 @r_notebook_endpoint.route('/api/rnotebook/rfiles', methods=['POST'])
-@jwt_required_with_management_claim()
+@jwt_required_with_data_claim()
 @jwt_required_with_allnetworks_claim()
 def save_rfile():
     data = request.get_json()
@@ -237,7 +227,7 @@ def save_rfile():
     return jsonify({'success': True, 'filename': filename})
 
 @r_notebook_endpoint.route('/api/rnotebook/rfiles/<filename>', methods=['PUT'])
-@jwt_required_with_management_claim()
+@jwt_required_with_data_claim()
 @jwt_required_with_allnetworks_claim()
 def update_rfile(filename):
     data = request.get_json()
@@ -254,7 +244,7 @@ def update_rfile(filename):
     return jsonify({'success': True, 'filename': filename})
 
 @r_notebook_endpoint.route('/api/rnotebook/rfiles/<filename>', methods=['DELETE'])
-@jwt_required_with_management_claim()
+@jwt_required_with_data_claim()
 @jwt_required_with_allnetworks_claim()
 def delete_rfile(filename):
     path = _rfile_path(filename)
@@ -263,62 +253,3 @@ def delete_rfile(filename):
         abort(404)
     os.remove(path)
     return jsonify({'success': True, 'filename': filename})
-
-
-def run_r_code(r_code: str) -> str:
-    """Run R code using Rscript and return the output or errors."""
-    import base64
-    # Use RFILES_DIR for temp and output files
-    temp_dir = RFILES_DIR
-    os.makedirs(temp_dir, exist_ok=True)
-    # Create a temporary R file in rfiles
-    with tempfile.NamedTemporaryFile(mode='w', suffix='.R', dir=temp_dir, delete=False) as tmp:
-        tmp.write(r_code)
-        tmp_path = tmp.name
-
-    before_files = set(os.listdir(temp_dir))
-
-    result = {}
-    try:
-        process = subprocess.run(
-            ["Rscript", tmp_path],
-            capture_output=True,
-            text=True,
-            cwd=temp_dir
-        )
-
-        result["stdout"] = process.stdout
-        result["stderr"] = process.stderr
-        result["returncode"] = process.returncode
-
-        # Find new files created by R in rfiles
-        after_files = set(os.listdir(temp_dir))
-        new_files = after_files - before_files
-        for fname in new_files:
-            fpath = os.path.join(temp_dir, fname)
-            if fname.lower().endswith('.png') or fname.lower().endswith('.jpg'):
-                with open(fpath, "rb") as img_file:
-                    result["image"] = base64.b64encode(img_file.read()).decode("utf-8")
-                os.remove(fpath)
-            elif fname.lower().endswith('.csv'):
-                with open(fpath, "r", encoding="utf-8") as csv_file:
-                    result["csv"] = csv_file.read()
-                os.remove(fpath)
-            # Add more file types as needed
-        return result
-    finally:
-        if os.path.exists(tmp_path):
-            os.remove(tmp_path)
-
-@r_notebook_endpoint.route('/api/rnotebook/run_r', methods=['POST'])
-@jwt_required_with_management_claim()
-@jwt_required_with_allnetworks_claim()
-def run_r():
-    data = request.get_json()
-
-    if not data or "code" not in data:
-        raise BadRequest("No R code provided.")
-
-    r_code = data["code"]
-    result = run_r_code(r_code)
-    return jsonify(result)

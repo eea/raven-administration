@@ -57,6 +57,12 @@ services:
   #   environment:
   #     - R_PORT=${R_PORT:-8888}
   #     - R_WORKDIR=${R_WORKDIR:-/srv/workspace}
+  #     # Read-only notebook role (sql/r_readonly_role.sql), never the API's DB_URI.
+  #     - PGHOST=${R_PGHOST}
+  #     - PGPORT=${R_PGPORT:-5432}
+  #     - PGDATABASE=${R_PGDATABASE}
+  #     - PGUSER=${R_PGUSER:-raven_r_reader}
+  #     - PGPASSWORD=${R_PGPASSWORD}
   #   ports:
   #     - ${R_PORT:-8888}:${R_PORT:-8888}
   #   restart: always

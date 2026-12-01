@@ -21,11 +21,6 @@ const RNotebookService = {
     return Post('/api/rnotebook/import', { filename });
   },
 
-  // Save the current R workspace to a .R file via the Flask helper
-  runRCode: async (code) => {
-    return Post(`/api/rnotebook/run_r`, { code });
-  },
-
   // List saved .R files
   listRFiles: async () => {
     return Get(`/api/rnotebook/rfiles`);

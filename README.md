@@ -66,8 +66,26 @@ CONTAINER_NAME_API = raven-api
 CONTAINER_NAME_CLIENT = raven-client
 CONTAINER_NAME_RNOTEBOOK = raven-rnotebook
 R_PORT = 8888
+# R Notebook database access: the read-only role from sql/r_readonly_role.sql
+R_PGHOST = host
+R_PGPORT = 5432
+R_PGDATABASE = database
+R_PGUSER = raven_r_reader
+R_PGPASSWORD = password-given-to-r_readonly_role.sql
 
 ```
+
+**R Notebook database role.** The R service never gets the API's `DB_URI`. Create its
+read-only role once per database, with a user that may create roles, and rerun it after
+migrations add tables:
+
+```
+psql -d <database> -v r_password='<secret>' -f sql/r_readonly_role.sql
+```
+
+The role reads measurements, metadata and reporting tables, but no accounts, groups,
+notification e-mail lists, plugin configuration or upload tokens, and it cannot write.
+The API refuses to give notebook code a connection that can read `users`.
 
 `Hint: Use host.docker.internal if database is local. Ip 172.17.0.1 for Linux`
 
