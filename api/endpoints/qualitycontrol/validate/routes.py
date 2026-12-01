@@ -94,26 +94,42 @@ def flag():
 
     with CursorFromPool() as cursor:
         set_log_context(cursor, 'qc_validate')
+        # Verified rows (verification 1) are locked by the
+        # raven_observations_check_verification trigger; one of them in the selection
+        # used to fail the whole request. Skip them and report how many were skipped.
+        # The sampling point condition keeps ids inside the series the access check
+        # above was made for.
         cursor.execute("""
             update observations
             set observationvalidity_id = %(flag)s
             where id in %(ids_tuple)s
+              and sampling_point_id = %(sampling_point_id)s
+              and observationverification_id <> 1
+            returning from_time
         """, m)
-        if cursor.rowcount == 0:
-            raise BadRequest("Could set validation flag")
+        from_times = tuple({row["from_time"] for row in cursor.fetchall()})
+        cursor.execute("""
+            select count(*) as n from observations
+            where id in %(ids_tuple)s
+              and sampling_point_id = %(sampling_point_id)s
+              and observationverification_id = 1
+        """, m)
+        skipped = cursor.fetchone()["n"]
+        if not from_times:
+            if skipped:
+                raise BadRequest("The selected rows are verified. Un-verify them first on Quality control -> Verify.")
+            raise BadRequest("Could not set validation flag")
 
         # Propagate flag to group members for the same time periods
-        cursor.execute("SELECT DISTINCT from_time FROM observations WHERE id IN %(ids_tuple)s", m)
-        from_times = tuple(row["from_time"] for row in cursor.fetchall())
-        if from_times:
-            member_ids = Groups.get_members(cursor, m.sampling_point_id)
-            for member_id in member_ids:
-                cursor.execute("""
-                    UPDATE observations SET observationvalidity_id = %(flag)s
-                    WHERE sampling_point_id = %(sp_id)s AND from_time IN %(from_times)s
-                """, {"flag": m.flag, "sp_id": member_id, "from_times": from_times})
+        member_ids = Groups.get_members(cursor, m.sampling_point_id)
+        for member_id in member_ids:
+            cursor.execute("""
+                UPDATE observations SET observationvalidity_id = %(flag)s
+                WHERE sampling_point_id = %(sp_id)s AND from_time IN %(from_times)s
+                  AND observationverification_id <> 1
+            """, {"flag": m.flag, "sp_id": member_id, "from_times": from_times})
 
-        return jsonify({"success": True})
+        return jsonify({"success": True, "skipped_verified": skipped})
 
 
 ## LOOKUPS ##

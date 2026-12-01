@@ -314,7 +314,7 @@ const onValidate = async (flag, row) => {
   }
 
   try {
-    await Service.validate({ flag, ids, sampling_point_id: selectedId.value });
+    const result = await Service.validate({ flag, ids, sampling_point_id: selectedId.value });
 
     // Reload data
     const response = await Service.get({
@@ -341,7 +341,12 @@ const onValidate = async (flag, row) => {
     }
 
     gridApi.value?.deselectAll();
-    Eventy.showHideMessage("Validation flag updated", "success");
+    const skipped = result?.skipped_verified ?? 0;
+    if (skipped > 0) {
+      Eventy.showHideMessage(`Validation flag updated. ${skipped} verified row(s) skipped.`, "warning", 5000);
+    } else {
+      Eventy.showHideMessage("Validation flag updated", "success");
+    }
   } catch (error) {
     console.error("Error validating:", error);
     // Display the actual error message from the server
