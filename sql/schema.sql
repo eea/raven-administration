@@ -906,11 +906,11 @@ comment on column observations.scaled_value is 'Value after calibration scaling'
 comment on column observations.data_capture is 'AQR3 OMR_10 DataCapture (percent). Backfilled from meta->>''instrument_validity'' where ADACS supplied it.';
 comment on column observations.meta is 'NILU instrument metadata: {"instrument_flag": N, "instrument_validity": N.N}. Set by ADACS at import, never modified by QC.';
 
+-- INCLUDE lets Verify count per verification level with an index-only scan
+-- (migration 040). No separate (sampling_point_id) index: this one and
+-- un_obs_spoid_fromto already lead with it.
 create index if not exists idx_observations_spid_ft
-    on observations (sampling_point_id, from_time);
-
-create index if not exists idx_observations_spid
-    on observations (sampling_point_id);
+    on observations (sampling_point_id, from_time) include (observationverification_id);
 
 create index if not exists idx_obs_spoid_day
     on observations (sampling_point_id, date_trunc('day'::text, from_time));
@@ -2688,5 +2688,7 @@ values ('4.502.11', 'baseline: schema.sql embodies migrations 001-011'),
        ('4.502.38', 'baseline: schema.sql declares idx_observations_touched (migration 038)'),
        -- 039 repairs stored -9900 rows; a fresh install has no observations.
        ('4.502.39', 'baseline: no-op on a fresh install -- no observations to repair '
-                    '(migration 039)')
+                    '(migration 039)'),
+       ('4.502.40', 'baseline: schema.sql declares idx_observations_spid_ft with INCLUDE '
+                    '(observationverification_id) (migration 040)')
 on conflict (version) do nothing;

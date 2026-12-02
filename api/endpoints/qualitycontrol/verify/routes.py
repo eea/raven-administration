@@ -19,45 +19,57 @@ def datasets():
     m = DatasetModel(**request.json)
     with CursorFromPool() as cursor:
         with_network_sql, n_param = Q.with_networks_by_access_as_sql()
+        # Half-open year window rather than EXTRACT(year FROM from_time): only a range
+        # predicate can use idx_observations_spid_ft, which also INCLUDEs
+        # observationverification_id so the counts can be answered from the index.
         params = {
             "station_id": m.station_id,
             "year": m.year,
+            "year_start": datetime(m.year, 1, 1),
+            "next_year": datetime(m.year + 1, 1, 1),
             "networkids": n_param["networkids"]
         }
         # Local (plugin) pollutant / timestep where the series has no EEA term.
         pollutant = smeta.expr('pollutant', "NULLIF(po.notation, '')", 'po.label')
         timestep = smeta.expr('timestep', "NULLIF(t.notation, '')", 't.label')
+        # Count first, per sampling point and month, then join the metadata: the
+        # pollutant/timestep expressions run once per row of the result, not once
+        # per observation.
         cursor.execute(f"""
             {with_network_sql}
-            select 
-                    aa.name as station,
-                    aa.id, 
-                    aa.year, 
-                    aa.month,
-                    aa.pollutant,
-                    aa.timestep,
-                    COALESCE (min(aa.c) FILTER (WHERE observationverification_id = 1),0) AS verified, 
-                    COALESCE (min(aa.c) FILTER (WHERE observationverification_id = 2),0) AS pre_verified, 
-                    COALESCE (min(aa.c) FILTER (WHERE observationverification_id = 3),0) AS not_verified								
-                from 
-                (
-                  select s.name, p.id, EXTRACT(year FROM o.from_time) as year,EXTRACT(month FROM o.from_time) as month, {pollutant} pollutant, {timestep} as timestep, o.observationverification_id, count(*) as c
-                  from stations s
-                  join network_access n on n.id = s.network_id
-                  join sampling_points p on s.id = p.station_id
-                  join observations o on p.id = o.sampling_point_id
-                  -- LEFT: pollutant_id / time_resolution_id are nullable since migration
-                  -- 012. As inner joins these hid whole months of a local-pollutant series
-                  -- from Verify, even though the observations were there to approve.
-                  left join eea_pollutants po on p.pollutant_id = po.id
-                  left join eea_times t on p.time_resolution_id = t.id
-                  {smeta.joins('p')}
-                  where EXTRACT(year FROM o.from_time) = %(year)s
-                  and s.id = %(station_id)s
-                  group by s.name, EXTRACT(year FROM o.from_time), EXTRACT(month FROM o.from_time), o.observationverification_id, {pollutant}, p.id, {timestep}
-                ) aa
-                group by aa.name,aa.id, aa.year, aa.month, aa.pollutant, aa.timestep
-            """, params)
+            , counts as (
+                select o.sampling_point_id,
+                       extract(month from o.from_time)::int as month,
+                       count(*) filter (where o.observationverification_id = 1)::int as verified,
+                       count(*) filter (where o.observationverification_id = 2)::int as pre_verified,
+                       count(*) filter (where o.observationverification_id = 3)::int as not_verified
+                from observations o
+                where o.sampling_point_id in (
+                        select sp.id from sampling_points sp where sp.station_id = %(station_id)s)
+                  and o.from_time >= %(year_start)s
+                  and o.from_time < %(next_year)s
+                group by o.sampling_point_id, extract(month from o.from_time)
+            )
+            select s.name as station,
+                   p.id,
+                   %(year)s as year,
+                   c.month,
+                   {pollutant} as pollutant,
+                   {timestep} as timestep,
+                   c.verified,
+                   c.pre_verified,
+                   c.not_verified
+            from counts c
+            join sampling_points p on p.id = c.sampling_point_id
+            join stations s on s.id = p.station_id
+            join network_access n on n.id = s.network_id
+            -- LEFT: pollutant_id / time_resolution_id are nullable since migration
+            -- 012. As inner joins these hid whole months of a local-pollutant series
+            -- from Verify, even though the observations were there to approve.
+            left join eea_pollutants po on p.pollutant_id = po.id
+            left join eea_times t on p.time_resolution_id = t.id
+            {smeta.joins('p')}
+        """, params)
         datasets = cursor.fetchall()
         return jsonify(datasets)
 
