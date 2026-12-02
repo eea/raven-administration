@@ -69,6 +69,7 @@ def datasets():
             left join eea_pollutants po on p.pollutant_id = po.id
             left join eea_times t on p.time_resolution_id = t.id
             {smeta.joins('p')}
+            order by p.id, c.month
         """, params)
         datasets = cursor.fetchall()
         return jsonify(datasets)

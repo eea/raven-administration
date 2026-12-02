@@ -40,7 +40,9 @@ const columns = shallowRef([
     field: "month",
     headerName: "Month",
     width: 120,
-    valueGetter: (params) => month(params.data.month)
+    // Formatter, not getter: the grid sorts on the numeric month, not the name.
+    valueFormatter: (params) => month(params.value),
+    comparator: (a, b) => Number(a) - Number(b)
   },
   { field: "verified", headerName: "Verified", width: 100 },
   { field: "pre_verified", headerName: "Pre verified", width: 120 },
