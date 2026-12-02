@@ -85,7 +85,8 @@ const props = defineProps({
 });
 
 const highlightRenderer = (params) => {
-  const value = params.value ?? "";
+  // Show the column's valueFormatter output when it has one; sorting still uses the raw value.
+  const value = params.valueFormatted ?? params.value ?? "";
   const keyword = props.searchWord || "";
   if (!keyword) return value;
 
