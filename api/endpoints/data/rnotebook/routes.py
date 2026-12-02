@@ -7,8 +7,10 @@ import os
 
 R_API_TIMEOUT = 300  # 5 minutes timeout for R operations
 
-# Always use the rfiles folder relative to the project root
-RFILES_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '../../../rfiles'))
+# Saved R scripts. Docker Compose sets RFILES_DIR to the persistent rfiles-data volume;
+# otherwise api/rfiles.
+RFILES_DIR = os.path.abspath(os.environ.get('RFILES_DIR')
+                             or os.path.join(os.path.dirname(__file__), '../../../rfiles'))
 os.makedirs(RFILES_DIR, exist_ok=True)
 
 

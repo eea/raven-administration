@@ -50,63 +50,124 @@ migration 012 a series with no vocabulary unit carries `unit_id = NULL` and the 
 text in `plugin_sp_extended.unit`. Migration `016_vocabulary_id_normalisation.sql` removes
 the rows from databases that already have them.
 
-## Set environment varables
+## Deploy with Docker Compose
 
-**Create a file called `.env` in the `root` folder and set the variables**  
-See `.env.example` for all variables
+`docker-compose.yml` runs four containers. The database is not one of them: RAVEN expects
+an existing PostgreSQL server.
 
-```
-API_PORT=5000
-CLIENT_PORT=80
-DB_URI = postgresql://dbuser:password@host:5432/database
-# Login session length; a "Stay signed in" warning appears 2 min before it ends
-JWT_ACCESS_TOKEN_EXPIRES_SECONDS = 3600
-JWT_SECRET_KEY = make-up-a-secure-key
-CONTAINER_NAME_API = raven-api
-CONTAINER_NAME_CLIENT = raven-client
-CONTAINER_NAME_RNOTEBOOK = raven-rnotebook
-R_PORT = 8888
-# R Notebook database access: the read-only role from sql/r_readonly_role.sql
-R_PGHOST = host
-R_PGPORT = 5432
-R_PGDATABASE = database
-R_PGUSER = raven_r_reader
-R_PGPASSWORD = password-given-to-r_readonly_role.sql
+| Service  | What it does                                                                                    |
+|----------|-------------------------------------------------------------------------------------------------|
+| `api`    | Flask API (gunicorn, port 5000). Builds the Vue client on first start and applies SQL migrations on every start. |
+| `client` | nginx on `CLIENT_PORT`. Serves the built client and proxies `/api` and `/mcp`.                  |
+| `mcp`    | Read-only MCP server for AI assistants. Exits at start unless `MCP_ENABLED=true`.               |
+| `cron`   | Nightly aggregate refresh and missing-data e-mails.                                             |
+| `rnotebook` | Optional R Notebook service, commented out by default. See [R Notebook](#r-notebook-optional). |
 
-```
+### 1. Prepare the server
 
-**R Notebook database role.** The R service never gets the API's `DB_URI`. Create its
-read-only role once per database, with a user that may create roles, and rerun it after
-migrations add tables:
+- Docker Engine with the Compose plugin.
+- PostgreSQL 12+ with PostGIS, reachable from the containers. For a database on the Docker
+  host itself, use `host.docker.internal` (Docker Desktop) or `172.17.0.1` (Linux) as the host.
+- A database created as in [Setup the database](#setup-the-database). New migrations in
+  `sql/migrations/` are applied automatically when the `api` container starts, so you only
+  run the scripts once, on a new database.
 
-```
-psql -d <database> -v r_password='<secret>' -f sql/r_readonly_role.sql
+### 2. Create `.env`
+
+```bash
+cp .env.example .env
 ```
 
-The role reads measurements, metadata and reporting tables, but no accounts, groups,
-notification e-mail lists, plugin configuration or upload tokens, and it cannot write.
-The API refuses to give notebook code a connection that can read `users`.
+Edit it. `.env.example` describes every variable. At least set:
 
-`Hint: Use host.docker.internal if database is local. Ip 172.17.0.1 for Linux`
+| Variable          | Value                                                                             |
+|-------------------|-----------------------------------------------------------------------------------|
+| `DB_URI`          | `postgresql://user:password@host:5432/database`. The user owns the RAVEN tables: migrations run as this user. |
+| `JWT_SECRET_KEY`  | A long random string, for example `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Changing it signs everyone out. |
+| `CLIENT_PORT`     | The port RAVEN is served on (default 80).                                         |
+| `SMTP_*`          | Only if missing-data e-mails are on (`CRON_NOTIFICATIONS_ENABLED=true`).          |
 
-## Docker
+The `api` and `cron` images copy `.env` when they are built, so `.env` must exist before the
+first build, and a change to it needs a rebuild (`docker compose up -d --build`), not just a
+restart.
 
-Make sure you have Docker engine installed. (https://www.docker.com/)
+### 3. Start
 
-**Main application only (API + Client):**
-
-```powershell
-docker-compose up -d --build
-# Access RAVEN at: http://localhost
-
+```bash
+docker compose up -d --build
 ```
 
-**Full stack with background jobs (API + Client + Cron):**
+The first start of `api` takes a few minutes: it builds the client into the shared
+`client-dist` volume, then applies pending migrations. If a migration fails, `api` refuses to
+start and the log says which one (`docker compose logs api`).
 
-```powershell
-docker-compose -f docker-compose.cron.yml up -d --build
-# Access RAVEN at: http://localhost
+### 4. Check it
+
+```bash
+docker compose ps                 # api, client, cron up; mcp exited unless enabled
+docker compose logs api | tail    # "[raven] Applying pending SQL migrations..." then gunicorn
+curl http://localhost:${CLIENT_PORT:-80}/api/health
+curl http://localhost:${CLIENT_PORT:-80}/api/version
 ```
+
+Open `http://<server>:<CLIENT_PORT>`. On a database with no users, RAVEN first asks for a
+password for the `admin` user. Sign in with it and create the other users and groups under
+**Access**.
+
+### 5. HTTPS
+
+The `client` container only speaks HTTP. In production, put a TLS-terminating reverse proxy
+(nginx, Traefik, a load balancer) in front of `CLIENT_PORT`. HTTPS is required if MCP is on,
+because MCP clients send the user's password with every request. Set `PUBLIC_BASE_URL` to the
+public `https://` address so links to uploaded document PDFs use it.
+
+### Upgrading
+
+```bash
+git pull
+docker compose up -d --build
+docker compose exec api sh -c "cd /app/client && npm run build"
+```
+
+`up --build` rebuilds the images and applies new migrations. The third line is needed
+because the client is only built automatically when the `client-dist` volume is empty: without
+it, the old client keeps being served. Then reload the browser.
+
+Take a database backup before upgrading: migrations change data, and they are not rolled back.
+
+### Data that lives outside the database
+
+| Where                          | What                          | Kept when the container is recreated? |
+|--------------------------------|-------------------------------|---------------------------------------|
+| Volume `rfiles-data`           | Saved R Notebook scripts      | Yes                                   |
+| Volume `client-dist`           | Built client                  | Yes (rebuild it after an upgrade)     |
+| `/app/api/plugins` in `api`    | Plugins installed from the Plugin Manager | **No**. Mount a volume there to keep them, for example `- raven-plugins:/app/api/plugins` under `api.volumes` and `raven-plugins:` under `volumes`. |
+
+Everything else (data, metadata, users, plugin settings in `plugin_registry`) is in PostgreSQL.
+
+### R Notebook (optional)
+
+1. Create the read-only database role, once per database, as a user that may create roles:
+
+   ```bash
+   psql -d <database> -v r_password='<secret>' -f sql/r_readonly_role.sql
+   ```
+
+   Rerun it after upgrades that add tables: new tables are not readable until then.
+2. Set `R_PGHOST`, `R_PGPORT`, `R_PGDATABASE`, `R_PGUSER` and `R_PGPASSWORD` in `.env`.
+3. Uncomment the `rnotebook` service in `docker-compose.yml` and run
+   `docker compose up -d --build`.
+
+The R service never gets the API's `DB_URI`. The role reads measurements, metadata and
+reporting tables, but no accounts, groups, notification e-mail lists, plugin configuration or
+upload tokens, and it cannot write. The API refuses to give notebook code a connection that
+can read `users`. All notebook users share one R session, so R Notebook needs the `data` and
+`allnetworks` permissions.
+
+### MCP (optional)
+
+Set `MCP_ENABLED=true` and run `docker compose up -d --build`. See
+[MCP server](#mcp-server-ai-assistants).
 
 ## Background Jobs
 
@@ -116,10 +177,9 @@ RAVEN includes configurable background jobs for data aggregation and notificatio
 
 Refreshes materialized views and pre-aggregated data. Can be triggered manually in the app or automated via cron.
 
-**Environment variables:**
+It always runs in the `cron` container. **Environment variable:**
 
 ```
-CRON_AGGREGATION_ENABLED=true
 CRON_AGGREGATION_SCHEDULE=30 2 * * *
 ```
 
@@ -200,6 +260,9 @@ python -m venv venv
 # activate on Mac and Linux
 source venv/bin/activate
 ```
+
+**Create `.env`** in the root folder from `.env.example` (`DB_URI` and `JWT_SECRET_KEY` at
+least). The API reads it from the root or from `api/`.
 
 **In the `api` folder install the required python packages**
 
