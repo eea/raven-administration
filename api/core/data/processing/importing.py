@@ -53,6 +53,9 @@ class Importing:
         bench = time.perf_counter()
         # Replace empty strings, None, and NaN with the sentinel value -9900
         df_values["value"] = pd.to_numeric(df_values["value"], errors="coerce").fillna(-9900)
+        # A missing value is never valid, whatever validity the file or logger sent.
+        # Otherwise -9900 counts as a measurement in the validity-filtered aggregates.
+        df_values.loc[df_values["value"] == -9900, "observationvalidity_id"] = -1
         df_values["import_value"] = df_values["value"]
         df_values["scaled_value"] = None
         printcol(f"- Setting import value took {time.perf_counter() - bench} seconds")

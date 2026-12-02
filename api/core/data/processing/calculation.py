@@ -4,6 +4,8 @@ import time
 from core.data.processing.common import Common
 from core.printcol import printcol
 
+MISSING = -9900
+
 
 class Calculating:
 
@@ -40,14 +42,14 @@ class Calculating:
                     continue
 
                 elif not pri.empty and not sec.empty:
-                    pri_val = pri.iloc[0]["scaled_value"]
-                    sec_val = sec.iloc[0]["scaled_value"]
+                    pri_val = Calculating.__input_value__(pri.iloc[0])
+                    sec_val = Calculating.__input_value__(sec.iloc[0])
                     if pri_val is not None and sec_val is not None:
                         calculated_value = Calculating.__create_observation__(cs["result"], pri_val, sec_val, cs["operator"], pri.iloc[0]["observationvalidity_id"], sec.iloc[0]["observationvalidity_id"], pri.iloc[0]["from_time"], pri.iloc[0]["to_time"])
                         calculated_values.append(calculated_value)
 
                 elif not pri.empty:
-                    pri_val = pri.iloc[0]["scaled_value"]
+                    pri_val = Calculating.__input_value__(pri.iloc[0])
                     if pri_val is not None:
                         obs = db_lookup.get((cs["secondary"], key))
                         if obs is not None and obs["value"] is not None:
@@ -55,7 +57,7 @@ class Calculating:
                             calculated_values.append(calculated_value)
 
                 elif not sec.empty:
-                    sec_val = sec.iloc[0]["scaled_value"]
+                    sec_val = Calculating.__input_value__(sec.iloc[0])
                     if sec_val is not None:
                         obs = db_lookup.get((cs["primary"], key))
                         if obs is not None and obs["value"] is not None:
@@ -78,7 +80,18 @@ class Calculating:
         return cursor.fetchall()
 
     @staticmethod
+    def __input_value__(row):
+        """The scaled value, or the imported value when the series has no scaling points."""
+        val = row["scaled_value"]
+        if val is None or pd.isna(val):
+            val = row["value"]
+        return None if val is None or pd.isna(val) else val
+
+    @staticmethod
     def __create_observation__(sampling_point_id, value_pri, value_sec, operator, validate_pri, validate_sec, from_time, to_time):
+        if float(value_pri) == MISSING or float(value_sec) == MISSING:
+            # A missing input gives a missing result, not arithmetic on -9900.
+            return {"sampling_point_id": sampling_point_id, "value": MISSING, "import_value": MISSING, "scaled_value": MISSING, "observationverification_id": 3, "observationvalidity_id": -1, "from_time": from_time, "to_time": to_time}
         val = eval(str(value_pri) + operator + str(value_sec))
         is_valid = int(validate_pri) > 0 and int(validate_sec) > 0
         return {"sampling_point_id": sampling_point_id, "value": val, "import_value": val, "scaled_value": val, "observationverification_id": 3, "observationvalidity_id": 1 if is_valid else -1, "from_time": from_time, "to_time": to_time}
@@ -86,7 +99,7 @@ class Calculating:
     @staticmethod
     def __get_all_scaled_value_from_db__(cursor: any, sampling_point_ids, min, max):
         sql = """
-            select o.sampling_point_id, o.to_time, o.scaled_value as value, o.observationvalidity_id
+            select o.sampling_point_id, o.to_time, COALESCE(o.scaled_value, o.value) as value, o.observationvalidity_id
             from observations o
             where o.sampling_point_id in %(s)s
             and o.from_time >=  %(min)s

@@ -16,8 +16,10 @@ class Converting:
         for row in filtered_values.itertuples():
             converted_timeserie = next(filter(lambda x: x["sampling_point_id"] == row.sampling_point_id, converted_timeseries), None)
             if converted_timeserie is not None:
-                # if observationvalidity_id < 0 and value is -9900 or -990 or -999 then don't convert
-                if row.observationvalidity_id < 0 and (row.value == -9900 or row.value == -990 or row.value == -999):
+                # -9900 (missing) is never converted, whatever its validity: converting it
+                # turned the marker into an ordinary-looking value (e.g. -18909 with factor
+                # 1.91). -990/-999 are kept only when the row is flagged invalid.
+                if row.value == -9900 or (row.observationvalidity_id < 0 and (row.value == -990 or row.value == -999)):
                     df_values.at[row.Index,  "value"] = row.value
                 else:
                     df_values.at[row.Index,  "value"] = row.value * float(converted_timeserie["factor"])

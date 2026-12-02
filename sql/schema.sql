@@ -2685,5 +2685,8 @@ values ('4.502.11', 'baseline: schema.sql embodies migrations 001-011'),
        ('4.502.36', 'baseline: schema.sql declares the Y/N/X columns; no zones or SR '
                     'areas to repair on a fresh install (migration 036)'),
        ('4.502.37', 'baseline: schema.sql builds observations_winter_season with validity 4 (migration 037)'),
-       ('4.502.38', 'baseline: schema.sql declares idx_observations_touched (migration 038)')
+       ('4.502.38', 'baseline: schema.sql declares idx_observations_touched (migration 038)'),
+       -- 039 repairs stored -9900 rows; a fresh install has no observations.
+       ('4.502.39', 'baseline: no-op on a fresh install -- no observations to repair '
+                    '(migration 039)')
 on conflict (version) do nothing;

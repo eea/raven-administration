@@ -117,8 +117,15 @@ POST /api/imports/observations
 sampling_point_id,from_time,to_time,value,observationverification_id,observationvalidity_id
 ```
 
-Values that already exist are updated, unless `observationverification_id = 1`
-(manually verified), which is never overwritten.
+Values that already exist are updated. Verified data (`observationverification_id = 1`)
+is never overwritten: if any verified value exists for an imported sampling point (or a
+calculated series fed by it) inside the file's time range, the **whole import is
+rejected** with `Import blocked: verified (approved) data already exists ...`, and
+nothing is written. Un-verify the period on Quality control → Verify first, or import
+only the unverified period.
+
+An empty or non-numeric value is stored as `-9900` with validity `-1`, whatever
+validity the file gives.
 
 There is also `POST /api/imports/logger`, which takes JSON keyed by `logger_id`
 rather than `sampling_point_id`:

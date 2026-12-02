@@ -1228,6 +1228,7 @@ class Statistics:
                 AND EXTRACT(YEAR FROM o.from_time) = %(year)s
                 AND o.value IS NOT NULL
                 AND o.observationvalidity_id >= 1
+                AND o.value <> -9900
         ),
         consecutive_windows AS (
             SELECT 
@@ -1322,6 +1323,7 @@ class Statistics:
             AND EXTRACT(YEAR FROM o.from_time) = %(year)s
             AND o.value IS NOT NULL
             AND o.observationvalidity_id >= 1
+            AND o.value <> -9900
         GROUP BY asp.network, asp.eoi, asp.station, asp.code, asp.spo, asp.pollutant, expected_info.expected_hours
         ORDER BY asp.network, asp.station, asp.spo, asp.pollutant;
         """
