@@ -3,6 +3,7 @@
 Every table is served by the same two handlers, driven by the registry in
 core/reporting/aqr3/spec.py — adding a reporting table needs no change here.
 """
+from dataclasses import replace
 from datetime import datetime
 
 from flask import Blueprint, Response, jsonify, request, stream_with_context
@@ -12,7 +13,9 @@ from core.database import CursorFromPool
 from core.jwt_ext_custom import jwt_required_with_exporting_claim
 from core.reporting.aqr3 import AQR3_TABLES, build_context, build_zip, resolve
 from core.reporting.aqr3.compliance import persist_compliance
+from core.reporting.aqr3.spec import OMR_UTD
 from core.reporting.aqr3.writer import primed, stream_csv
+from endpoints.data.dataflow.models import DataflowModelUtd
 
 dataflow_endpoint = Blueprint('dataflow', __name__)
 
@@ -228,6 +231,31 @@ def export_table_csv(table):
         mimetype='text/csv',
     )
     response.headers['Content-Disposition'] = f'attachment; filename={filename}'
+    if gzipped:
+        response.headers['Content-Encoding'] = 'gzip'
+        response.headers['Vary'] = 'Accept-Encoding'
+    return response
+
+
+@dataflow_endpoint.route('/api/dataflow/utd', methods=['GET'])
+@jwt_required_with_exporting_claim()
+def export_utd_csv():
+    """Up-to-date delivery (formerly E2a): ObservationMeasurementResult rows changed since `last_request`.
+
+    `last_request` is ISO 8601; give it an offset (2026-12-02T10:00:00+01:00).
+    Without one it is read in the database's time zone, which `touched` is stored in.
+    """
+    m = DataflowModelUtd(**request.args.to_dict())
+
+    with CursorFromPool() as cursor:
+        ctx = replace(build_context(cursor), since=m.last_request)
+
+    gzipped = bool(request.accept_encodings['gzip'])
+    response = Response(
+        stream_with_context(primed(stream_csv(OMR_UTD, ctx, gzipped=gzipped))),
+        mimetype='text/csv',
+    )
+    response.headers['Content-Disposition'] = f'attachment; filename={OMR_UTD.filename}'
     if gzipped:
         response.headers['Content-Encoding'] = 'gzip'
         response.headers['Vary'] = 'Accept-Encoding'

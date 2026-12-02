@@ -918,6 +918,10 @@ create index if not exists idx_obs_spoid_day
 create index if not exists idx_obs_spoid_year
     on observations (sampling_point_id, date_trunc('year'::text, from_time));
 
+-- UTD export (GET /api/dataflow/utd) filters on touched > last_request
+create index if not exists idx_observations_touched
+    on observations (touched);
+
 -- ---------------------------------------------------------------------------
 -- Observation change log (partitioned by year)
 -- ---------------------------------------------------------------------------
@@ -2680,5 +2684,6 @@ values ('4.502.11', 'baseline: schema.sql embodies migrations 001-011'),
        ('4.502.35', 'baseline: schema.sql declares group.importing (migration 035)'),
        ('4.502.36', 'baseline: schema.sql declares the Y/N/X columns; no zones or SR '
                     'areas to repair on a fresh install (migration 036)'),
-       ('4.502.37', 'baseline: schema.sql builds observations_winter_season with validity 4 (migration 037)')
+       ('4.502.37', 'baseline: schema.sql builds observations_winter_season with validity 4 (migration 037)'),
+       ('4.502.38', 'baseline: schema.sql declares idx_observations_touched (migration 038)')
 on conflict (version) do nothing;

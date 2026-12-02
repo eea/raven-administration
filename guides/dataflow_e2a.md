@@ -1,36 +1,37 @@
-# Dataflow E2a
+# Up-to-date data (UTD, formerly E2a)
 
-Use this endpoint to create the xml E2a dataflow.  
-This also allows EEA to retrieve data directly if needed
+Lets EEA (or anyone with the rights) fetch every measurement written or changed since their last request.  
+The response is the AQR3 `ObservationMeasurementResult` CSV, the same columns and formatting as the yearly Reportnet3 export, so one parser handles both.
 
 ## Group & User
 
-Before retrieving the data you need to create a user with the necessary rights.  
-In the Raven web site create a new Group with `EEA dataflow` and `All networks` enabled.  
-Next, create a User with the new Group.
+Create a Group with `Exporting` and `All networks` enabled, and a User in that Group.
 
 ## Token
-
-To get the token make a call to the authentication endpoint with the new users credentials
 
 ```yaml
 POST api/auth/signin
 BODY {"username":"username", "password":"password"}
 ```
 
-## E2a
+Tokens expire (1 hour by default), so sign in at the start of each poll.
 
-Make a call to the E2a endpoint to get the xml.  
-Remember to include the token received earlier.  
-`last_request` is a datetime format that gives you all changes since your last request.  
-It will typically be **_now() - 1 hours_**
+## Fetch changes
 
 ```yaml
-GET api/dataflow/e2a?last_request=<DATETIME>
+GET api/dataflow/utd?last_request=<DATETIME>
 Authorization: Bearer <MY_TOKEN>
+Accept-Encoding: gzip        # optional, recommended
 ```
 
-## E2a without authentication
+- `last_request` is ISO 8601. Include the offset, e.g. `2026-12-02T10:00:00+01:00` or `2026-12-02T09:00:00Z`.
+- Rows are returned when their `touched` time is after `last_request`: new values and re-imported or rescaled ones. A typical poll uses the time of the previous poll.
+- `ResultTime` is when the row was last written, in the reporting time zone.
+- With no changes the response is the header row only.
 
-It is possible to get E2a data without using a token, but this require the installation of `raven-public-api` and setting the .env variable `INCLUDE_EEA = True`  
-See https://git.nilu.no/raven/raven-public-api#eeae2a
+```
+"CountryCode","AssessmentMethodId","Start","PollutantId","End","Value","Unit","Validity","Verification","DataCapture","TimeResolution","ResultTime"
+"MT","SPO-MT00008_00005_100","2026-05-01 00:00:00+01:00","5","2026-05-01 01:00:00+01:00","28.66","µg/m3","1","3","","hour","2026-11-19 17:51:36+01:00"
+```
+
+Only sampling points that the yearly export reports are included (reported to EEA, with an EEA pollutant and a station EoI code).

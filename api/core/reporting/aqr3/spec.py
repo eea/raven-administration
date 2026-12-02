@@ -484,12 +484,7 @@ MOE = TableSpec(
 # --------------------------------------------------------------------------
 # 7 OMR ObservationMeasurementResult
 # --------------------------------------------------------------------------
-OMR = TableSpec(
-    code='OMR', name='ObservationMeasurementResult',
-    description='Air quality measurement values with their time reference, for the selected reporting year.',
-    params=('country_code', 'year'),
-    year_dependent=True,
-    sql=f"""
+_OMR_SELECT = f"""
         SELECT %(country_code)s AS country_code,
                sp.id            AS assessment_method_id,
                o.from_time      AS start_time,
@@ -501,18 +496,22 @@ OMR = TableSpec(
                o.observationverification_id AS verification,
                o.data_capture,
                tr.notation      AS time_resolution,
-               o.touched        AS result_time
+               -- touched is now() in the database's own time zone (UTC in the
+               -- cluster); every other time here is stored in the reporting zone,
+               -- which the DATETIME formatter stamps on. Convert it to that zone.
+               (o.touched AT TIME ZONE current_setting('TimeZone'))
+                   AT TIME ZONE (SELECT COALESCE(replace(tz.timezone_offset, 'Z', '+00:00'), '+00:00')::interval
+                                 FROM settings s LEFT JOIN eea_timezones tz ON s.timezone_id = tz.id
+                                 LIMIT 1) AS result_time
         FROM observations o
         JOIN sampling_points sp   ON o.sampling_point_id  = sp.id
         JOIN stations st          ON sp.station_id        = st.id
         JOIN eea_concentrations co ON sp.unit_id           = co.id
         JOIN eea_times tr          ON sp.time_resolution_id = tr.id
-        WHERE o.from_time >= make_timestamp(%(year)s, 1, 1, 0, 0, 0)
-          AND o.from_time <  make_timestamp(%(year)s + 1, 1, 1, 0, 0, 0)
-          AND {_reportable_sampling_point('sp', 'st')}
-        ORDER BY sp.id, o.from_time
-    """,
-    columns=(
+        WHERE {_reportable_sampling_point('sp', 'st')}
+"""
+
+_OMR_COLUMNS = (
         Column('CountryCode', 'country_code'),
         Column('AssessmentMethodId', 'assessment_method_id'),
         Column('Start', 'start_time', DATETIME),
@@ -525,7 +524,35 @@ OMR = TableSpec(
         Column('DataCapture', 'data_capture', f.percent),
         Column('TimeResolution', 'time_resolution'),
         Column('ResultTime', 'result_time', DATETIME),
-    ),
+)
+
+OMR = TableSpec(
+    code='OMR', name='ObservationMeasurementResult',
+    description='Air quality measurement values with their time reference, for the selected reporting year.',
+    params=('country_code', 'year'),
+    year_dependent=True,
+    sql=_OMR_SELECT + """
+          AND o.from_time >= make_timestamp(%(year)s, 1, 1, 0, 0, 0)
+          AND o.from_time <  make_timestamp(%(year)s + 1, 1, 1, 0, 0, 0)
+        ORDER BY sp.id, o.from_time
+    """,
+    columns=_OMR_COLUMNS,
+)
+
+# Up-to-date (UTD, formerly E2a) delivery: the same OMR rows, but every measurement
+# written or changed since the caller's last request instead of one reporting year.
+# touched is set by imports (new and re-imported values) and scaling; QC
+# validate/verify do not set it, as in Raven 3's E2a. Not in AQR3_TABLES: it is
+# not a Reportnet3 table. Index: migration 038.
+OMR_UTD = TableSpec(
+    code='OMR', name='ObservationMeasurementResult',
+    description='Measurements written or changed since a given time (up-to-date delivery).',
+    params=('country_code', 'since'),
+    sql=_OMR_SELECT + """
+          AND o.touched > %(since)s
+        ORDER BY sp.id, o.from_time
+    """,
+    columns=_OMR_COLUMNS,
 )
 
 # --------------------------------------------------------------------------

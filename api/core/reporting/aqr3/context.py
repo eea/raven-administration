@@ -4,6 +4,7 @@ Resolved once per request rather than per table. The previous export layer
 re-queried the single-row `settings` table in each of its eight route handlers.
 """
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Optional
 
 from core.eea.id_generator import get_country_code_from_settings
@@ -15,9 +16,10 @@ class ExportContext:
     country_code: Optional[str]
     timezone_offset: str
     year: Optional[int] = None
+    since: Optional[datetime] = None
 
     def with_year(self, year):
-        return ExportContext(self.country_code, self.timezone_offset, year)
+        return ExportContext(self.country_code, self.timezone_offset, year, self.since)
 
 
 def build_context(cursor, year=None):

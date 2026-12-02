@@ -13,7 +13,7 @@ class DataflowModel(RavenBaseModel):
         return super().__getattribute__(key)
 
 
-class DataflowModelE2a(RavenBaseModel):
+class DataflowModelUtd(RavenBaseModel):
     last_request: datetime
 
     def __getitem__(self, key):

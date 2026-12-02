@@ -33,7 +33,7 @@ _cursor_seq = count(1)
 
 def _query_params(spec, ctx):
     """Only pass the parameters this spec's SQL actually references."""
-    available = {'country_code': ctx.country_code, 'year': ctx.year}
+    available = {'country_code': ctx.country_code, 'year': ctx.year, 'since': ctx.since}
     return {k: available[k] for k in spec.params}
 
 
