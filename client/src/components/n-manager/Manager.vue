@@ -187,17 +187,24 @@ const saveEdit = async (o) => {
   for (const key in o) {
     o[key] = o[key]?.length == 0 ? null : o[key];
   }
+  let result;
   if (isCompositeKey.value) {
     // selected[0] is the row as loaded -- Crud edits its own copy -- so the original
     // key survives even when the user changes a key column. An UPDATE keyed on the
     // new values would match nothing and leave the original row in place.
-    await props.service.update(keyOf(selected.value[0]), o);
+    result = await props.service.update(keyOf(selected.value[0]), o);
   } else {
-    await props.service.update(o);
+    result = await props.service.update(o);
   }
   await loadData();
   emit("changed");
-  Eventy.showHideMessage(`${props.name} saved`, "success", 5000);
+  // A route can add what else the save did (e.g. Compliance moving adjustments to a
+  // renamed AttainmentId) as `notice`, with `notice_level` "warning" when it needs a look.
+  if (result?.notice) {
+    Eventy.showHideMessage(`${props.name} saved. ${result.notice}`, result.notice_level ?? "success", 10000);
+  } else {
+    Eventy.showHideMessage(`${props.name} saved`, "success", 5000);
+  }
   close();
 };
 

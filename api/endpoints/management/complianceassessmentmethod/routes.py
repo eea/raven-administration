@@ -225,6 +225,21 @@ def compliance_update():
             if not cursor.fetchone():
                 raise BadRequest(f'SRS Id {model.srs_id!r} is not an area on Management -> '
                                  f'Spatial Representativeness.')
+        # The AttainmentId before the change, so adjustments can follow a renamed one.
+        cursor.execute("""
+            SELECT attainment_id FROM compliance_assessment_method
+            WHERE reporting_year = %(reporting_year)s
+              AND assessment_regime_id = %(assessment_regime_id)s
+              AND data_aggregation_process_id = %(data_aggregation_process_id)s
+              AND assessment_method_id = %(assessment_method_id)s
+        """, params)
+        before = cursor.fetchone()
+        if before is None:
+            raise BadRequest(
+                f'No compliance row for {key.assessment_regime_id} / '
+                f'{key.assessment_method_id} / {key.data_aggregation_process_id} in '
+                f'{key.reporting_year}. Recalculate compliance on the Dataflow page if '
+                f'the row set is out of date.')
         cursor.execute(f"""
             UPDATE compliance_assessment_method
             SET {assignments}
@@ -232,12 +247,49 @@ def compliance_update():
               AND assessment_regime_id = %(assessment_regime_id)s
               AND data_aggregation_process_id = %(data_aggregation_process_id)s
               AND assessment_method_id = %(assessment_method_id)s
+            RETURNING attainment_id
         """, params)
-        if cursor.rowcount == 0:
-            raise BadRequest(
-                f'No compliance row for {key.assessment_regime_id} / '
-                f'{key.assessment_method_id} / {key.data_aggregation_process_id} in '
-                f'{key.reporting_year}. Recalculate compliance on the Dataflow page if '
-                f'the row set is out of date.')
+        old_id, new_id = before['attainment_id'], cursor.fetchone()['attainment_id']
+        moved, left = _follow_attainment(cursor, old_id, new_id)
 
-    return jsonify({'msg': 'Compliance row updated successfully'})
+    # `notice` is shown by the Manager component after the save.
+    notice = []
+    if moved:
+        notice.append(f'{moved} pollution level adjustment(s) moved to {new_id}.')
+    if left:
+        notice.append(f'{left} pollution level adjustment(s) stay on {old_id}, because {new_id} '
+                      f'already has one for the same source. Check Pollution Level Adjustment.')
+    return jsonify({'msg': 'Compliance row updated successfully',
+                    'notice': ' '.join(notice) or None,
+                    'notice_level': 'warning' if left else 'success',
+                    'adjustments_moved': moved, 'adjustments_left': left})
+
+
+def _follow_attainment(cursor, old_id, new_id):
+    """Re-point pollution level adjustments when an AttainmentId changes.
+
+    pollution_level_adjustment.attainment_id (ADJ_02) has no foreign key: an
+    AttainmentId is shared by every assessment method of the regime, so it is not
+    unique in compliance_assessment_method. Changing the attainment index renames it,
+    and without this the adjustments would be left on an id nothing reports. They
+    move only when no compliance row still carries the old id, and never onto a
+    (new id, source) pair that already exists. Returns (moved, left behind).
+    """
+    if not old_id or not new_id or old_id == new_id:
+        return 0, 0
+    cursor.execute('SELECT 1 FROM compliance_assessment_method WHERE attainment_id = %s '
+                   'LIMIT 1', (old_id,))
+    if cursor.fetchone():
+        return 0, 0
+    cursor.execute("""
+        UPDATE pollution_level_adjustment a
+           SET attainment_id = %(new)s
+         WHERE a.attainment_id = %(old)s
+           AND NOT EXISTS (SELECT 1 FROM pollution_level_adjustment b
+                            WHERE b.attainment_id = %(new)s
+                              AND b.adjustment_source_id = a.adjustment_source_id)
+    """, {'old': old_id, 'new': new_id})
+    moved = cursor.rowcount
+    cursor.execute('SELECT count(*) AS n FROM pollution_level_adjustment '
+                   'WHERE attainment_id = %s', (old_id,))
+    return moved, cursor.fetchone()['n']

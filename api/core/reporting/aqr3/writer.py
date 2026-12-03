@@ -44,28 +44,34 @@ def iter_csv(spec, ctx, cursor):
     header-only file says "this table was considered and is empty", where a
     zero-byte file is indistinguishable from an export that failed.
     """
-    if spec.year_dependent and ctx.year is None:
-        raise ValueError(f'{spec.name} requires a reporting year')
-
-    cursor.execute(spec.sql, _query_params(spec, ctx))
-
     fieldnames = spec.headers()
-    columns = spec.columns
 
     header = StringIO()
     csv.DictWriter(header, fieldnames=fieldnames, quoting=csv.QUOTE_ALL).writeheader()
     yield header.getvalue()
 
+    for batch in iter_rendered_batches(spec, ctx, cursor):
+        buffer = StringIO()
+        writer = csv.DictWriter(buffer, fieldnames=fieldnames, quoting=csv.QUOTE_ALL)
+        writer.writerows(batch)
+        yield buffer.getvalue()
+
+
+def iter_rendered_batches(spec, ctx, cursor):
+    """Run one table's query and yield its rows, rendered exactly as the CSV writes
+    them ({header: text}), a batch at a time. iter_csv writes these; the AQR3
+    width check (widths.py) measures them."""
+    if spec.year_dependent and ctx.year is None:
+        raise ValueError(f'{spec.name} requires a reporting year')
+
+    cursor.execute(spec.sql, _query_params(spec, ctx))
+    columns = spec.columns
+
     while True:
         rows = cursor.fetchmany(BATCH_ROWS)
         if not rows:
             return
-
-        buffer = StringIO()
-        writer = csv.DictWriter(buffer, fieldnames=fieldnames, quoting=csv.QUOTE_ALL)
-        for row in rows:
-            writer.writerow({c.name: c.render(row, ctx) for c in columns})
-        yield buffer.getvalue()
+        yield [{c.name: c.render(row, ctx) for c in columns} for row in rows]
 
 
 def build_csv(spec, ctx, cursor):

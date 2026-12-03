@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, watch } from "vue";
+import { ref, computed, onMounted, watch } from "vue";
 import Service from "./service";
 import Eventy from "../../../helpers/eventy";
 import CommonLayout from "../../../components/CommonLayout.vue";
@@ -22,6 +22,47 @@ const emptyFiles = ref(new Set());
 // resolution is a discrepancy rather than an ordinary omission -- and a submission
 // missing something you meant to report is the expensive kind of mistake.
 const scope = ref(null);
+// The scope check also carries the metadata problems that make Reportnet QC reject a
+// submission: a meteo series marked for reporting, no reporting timezone, a unit or
+// time resolution outside the AQR3 codelist, adjustments on a vanished AttainmentId.
+const notExported = computed(
+  () =>
+    !!scope.value &&
+    (scope.value.stations.in_scope !== scope.value.stations.exported ||
+      scope.value.sampling_points.in_scope !== scope.value.sampling_points.exported)
+);
+const pointsMissing = computed(() =>
+  scope.value
+    ? scope.value.sampling_points.in_scope -
+      scope.value.sampling_points.exported -
+      (scope.value.sampling_points.meteo ?? 0)
+    : 0
+);
+const meteoCount = computed(() => scope.value?.sampling_points.meteo ?? 0);
+const meteoPoints = computed(() =>
+  (scope.value?.sampling_points.not_reportable ?? []).filter((p) => p.meteo)
+);
+const badVocabulary = computed(() => scope.value?.sampling_points.bad_vocabulary ?? []);
+const orphanedAdjustments = computed(() => scope.value?.adjustments?.orphaned ?? []);
+const orphanedAttainments = computed(() => [
+  ...new Set(orphanedAdjustments.value.map((a) => a.attainment_id))
+]);
+// The upgrade checklist above says the same to users with the management claim;
+// this is for exporting-only users, who cannot load that checklist.
+const timezoneMissing = computed(
+  () =>
+    !!scope.value?.settings?.timezone_missing &&
+    !upgrade.value?.tasks?.some((t) => t.id === "settings-incomplete")
+);
+const scopeIssues = computed(
+  () =>
+    notExported.value ||
+    timezoneMissing.value ||
+    badVocabulary.value.length > 0 ||
+    orphanedAdjustments.value.length > 0
+);
+// Result of the last "Check column widths" for the selected year.
+const widths = ref(null);
 // The outcome of the last Recalculate compliance. A toast cannot carry it: a run can
 // skip rows for four different reasons, and one of them -- an assessment regime every
 // one of whose rows was skipped -- means a regime is declared in AssessmentRegimeZone
@@ -63,6 +104,7 @@ onMounted(async () => {
 // change of year — they would then describe a different export than the one shown.
 watch(selectedYear, () => {
   emptyFiles.value = new Set();
+  widths.value = null;
   // A summary for another year describes a different run.
   recalc.value = null;
 });
@@ -102,6 +144,22 @@ const recalculate = async () => {
       `ComplianceAssessmentMethod: ${summary.written} row(s) stored for ${summary.reporting_year}.${skipped}`,
       summary.skipped_total || summary.regimes_without_rows?.length ? "warning" : "success"
     );
+  } catch {
+    // error shown by request helper
+  } finally {
+    isDownloading.value = false;
+    downloadingKey.value = null;
+  }
+};
+
+const checkWidths = async () => {
+  isDownloading.value = true;
+  downloadingKey.value = "widths";
+  try {
+    widths.value = await Service.widths(selectedYear.value);
+    if (!widths.value.findings.length) {
+      Eventy.showMessage(`Every value fits the AQR3 column widths (${selectedYear.value}).`, "success");
+    }
   } catch {
     // error shown by request helper
   } finally {
@@ -155,7 +213,11 @@ const downloadAll = async () => {
           <option v-for="year in yearOptions" :key="year" :value="year">{{ year }}</option>
         </select>
         <div class="text-nord3 text-sm">Reportnet3 schema v5.02</div>
-        <button class="button ml-auto" @click="recalculate" :disabled="isDownloading || isLoading"
+        <button class="button ml-auto" @click="checkWidths" :disabled="isDownloading || isLoading"
+          title="Find values longer than the AQR3 v5.02 column widths, which Reportnet 3 rejects">
+          {{ downloadingKey === "widths" ? "Checking..." : "Check column widths" }}
+        </button>
+        <button class="button" @click="recalculate" :disabled="isDownloading || isLoading"
           title="ComplianceAssessmentMethod is derived from the exceedance calculation — refresh it before exporting">
           {{ downloadingKey === "recalc" ? "Recalculating..." : "Recalculate compliance" }}
         </button>
@@ -187,26 +249,88 @@ const downloadAll = async () => {
         </div>
       </div>
 
-      <div v-if="scope && (scope.stations.in_scope !== scope.stations.exported
-                           || scope.sampling_points.in_scope !== scope.sampling_points.exported)"
-        class="mb-6 p-3 rounded border border-nord13 bg-nord13/10 text-sm">
-        <div class="font-bold mb-1">Marked for EEA reporting, but not exported</div>
-        <div v-if="scope.stations.in_scope !== scope.stations.exported" class="text-nord3">
-          {{ scope.stations.in_scope - scope.stations.exported }} of
-          {{ scope.stations.in_scope }} stations have no EoI code, so AQR3 cannot name them.
-          <span v-if="scope.stations.without_eoi_code.length" class="text-nord3">
-            {{ scope.stations.without_eoi_code.map((s) => s.name).join(", ") }}
-          </span>
+      <!-- What will be left out or rejected, from metadata alone. Silent when clean. -->
+      <div v-if="scopeIssues" class="mb-6 p-3 rounded border border-nord13 bg-nord13/10 text-sm">
+        <div class="font-bold mb-1">Before you submit</div>
+        <template v-if="notExported">
+          <div v-if="scope.stations.in_scope !== scope.stations.exported" class="text-nord3">
+            {{ scope.stations.in_scope - scope.stations.exported }} of
+            {{ scope.stations.in_scope }} stations marked for EEA reporting have no EoI code, so
+            AQR3 cannot name them.
+            <span v-if="scope.stations.without_eoi_code.length">
+              {{ scope.stations.without_eoi_code.map((s) => s.name).join(", ") }}
+            </span>
+          </div>
+          <div v-if="pointsMissing > 0" class="text-nord3">
+            {{ pointsMissing }} of {{ scope.sampling_points.in_scope }} sampling points marked for
+            EEA reporting are missing a station EoI code, an EEA pollutant, a unit or a time
+            resolution.
+          </div>
+          <div v-if="meteoCount" class="text-nord3">
+            {{ meteoCount }} sampling point{{ meteoCount === 1 ? " measures a meteorological parameter" : "s measure meteorological parameters" }},
+            which AQR3 cannot report, so {{ meteoCount === 1 ? "it is" : "they are" }} left out.
+            <span v-if="meteoPoints.length">{{ meteoPoints.map((p) => p.id).join(", ") }}</span>
+          </div>
+          <div class="text-nord3 mt-1 text-xs">
+            Either give them what they are missing, or switch EEA Reporting off for them on the
+            Stations and Sampling Points pages.
+          </div>
+        </template>
+        <div v-if="timezoneMissing" class="text-nord3 mt-1">
+          No reporting timezone is set, so every date and time is exported without an offset.
+          Set it on <strong>Misc &rarr; Settings</strong>.
         </div>
-        <div v-if="scope.sampling_points.in_scope !== scope.sampling_points.exported" class="text-nord3">
-          {{ scope.sampling_points.in_scope - scope.sampling_points.exported }} of
-          {{ scope.sampling_points.in_scope }} sampling points are missing an EEA pollutant,
-          unit or time resolution.
+        <div v-if="badVocabulary.length" class="text-nord3 mt-1">
+          {{ badVocabulary.length }} exported sampling point{{ badVocabulary.length === 1 ? " uses" : "s use" }}
+          a unit or time resolution that is not in the AQR3 codelist:
+          {{ badVocabulary.map((p) => p.id + " (" + (p.bad_unit ? p.unit : p.time_resolution) + ")").join(", ") }}.
+          Refresh the EEA vocabularies and pick the matching term.
         </div>
-        <div class="text-nord3 mt-1 text-xs">
-          Either give them what they are missing, or switch EEA Reporting off for them on the
-          Stations and Sampling Points pages.
+        <div v-if="orphanedAdjustments.length" class="text-nord3 mt-1">
+          {{ orphanedAdjustments.length }} pollution level adjustment{{ orphanedAdjustments.length === 1 ? " points" : "s point" }}
+          at an AttainmentId that no compliance row has: {{ orphanedAttainments.join(", ") }}.
+          Recalculate compliance, or pick the attainment again on
+          <strong>Management &rarr; Pollution Level Adjustment</strong>.
         </div>
+      </div>
+
+      <!-- Values longer than AQR3 allows. Only after "Check column widths". -->
+      <div v-if="widths && widths.findings.length"
+        class="mb-6 p-3 rounded border border-nord11 bg-nord11/5 text-sm">
+        <div class="flex items-center mb-1">
+          <div class="font-bold">
+            {{ widths.truncated ? "More than " : "" }}{{ widths.findings.length }}
+            value{{ widths.findings.length === 1 ? " is" : "s are" }} longer than AQR3 allows.
+            Reportnet 3 rejects these rows.
+          </div>
+          <button class="ml-auto text-nord3 hover:underline text-xs" @click="widths = null">Dismiss</button>
+        </div>
+        <table class="w-full text-xs">
+          <thead>
+            <tr class="text-left text-nord3">
+              <th class="pr-3 font-semibold">Table</th>
+              <th class="pr-3 font-semibold">Column</th>
+              <th class="pr-3 font-semibold">Row</th>
+              <th class="pr-3 font-semibold">Length</th>
+              <th class="font-semibold">Value</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(f, i) in widths.findings" :key="i" class="text-nord3">
+              <td class="pr-3 font-mono">{{ f.table }}</td>
+              <td class="pr-3">{{ f.column }}</td>
+              <td class="pr-3 font-mono">{{ f.key }}</td>
+              <td class="pr-3">{{ f.length }} / {{ f.max }}</td>
+              <td class="break-all">
+                {{ f.value }}
+                <span v-if="f.codelist" class="italic"
+                  title="The value is an EEA codelist term, so the data is right: the guide's column is too narrow for its own codelist.">
+                  (EEA codelist term &mdash; report to EEA)
+                </span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </div>
 
       <!-- What the last recalculation did. Only rendered after one has run. -->

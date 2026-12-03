@@ -10,6 +10,9 @@ const Service = {
   // Year-independent: it is about metadata being present, not about a year's data.
   scope: async () => Get("/api/dataflow/scope"),
 
+  // Exported values longer than AQR3 allows. On demand: it renders every table.
+  widths: async (year) => Get("/api/dataflow/widths" + (year ? `?year=${year}` : "")),
+
   downloadTable: async (code, year) =>
     Download(`/api/dataflow/csv/${code}`, year ? { year } : {}),
 

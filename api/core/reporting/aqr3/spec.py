@@ -77,10 +77,28 @@ DATETIME = object()
 # `assessment_regimes` and `compliance_assessment_method` each carry their own
 # pollutant_id and have no report_to_eea column, so they use it as it stands;
 # adding the scope flag here would break all five with a missing-column error.
+#
+# Meteorological parameters are not pollutants. aq/meteoparameter shares the id
+# space of aq/pollutant (migration 017), so wind speed (51) passes `> 0`, but the
+# concept is not in the aq/pollutant codelist and Reportnet3 rejects it. They are
+# told apart by their URI, as migration 015 does. /api/dataflow/scope lists a
+# meteo series marked for reporting, so excluding it here is not silent.
+#
+# position() rather than LIKE: a '%' would need doubling or not depending on whether
+# the statement is executed with parameters. The subquery alias is unusual on
+# purpose, so it cannot shadow the caller's (MOE's own alias is `m`).
 # --------------------------------------------------------------------------
+def is_meteo(alias):
+    """SQL predicate: the row's pollutant_id is an aq/meteoparameter concept."""
+    return (f"EXISTS (SELECT 1 FROM eea_pollutants meteo_p "
+            f"WHERE meteo_p.id = {alias}.pollutant_id "
+            f"AND position('/aq/meteoparameter/' in meteo_p.uri) > 0)")
+
+
 def _reportable(alias):
-    """SQL predicate keeping only rows with a real (positive, non-NULL) EEA pollutant."""
-    return f'{alias}.pollutant_id > 0'
+    """SQL predicate keeping only rows with a real (positive, non-NULL) EEA pollutant
+    that is a pollutant, not a meteorological parameter."""
+    return f'{alias}.pollutant_id > 0 AND NOT {is_meteo(alias)}'
 
 
 # --------------------------------------------------------------------------

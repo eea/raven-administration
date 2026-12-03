@@ -13,7 +13,8 @@ from core.database import CursorFromPool
 from core.jwt_ext_custom import jwt_required_with_exporting_claim
 from core.reporting.aqr3 import AQR3_TABLES, build_context, build_zip, resolve
 from core.reporting.aqr3.compliance import persist_compliance
-from core.reporting.aqr3.spec import OMR_UTD
+from core.reporting.aqr3.spec import OMR_UTD, is_meteo
+from core.reporting.aqr3.widths import check_widths
 from core.reporting.aqr3.writer import primed, stream_csv
 from endpoints.data.dataflow.models import DataflowModelUtd
 
@@ -84,7 +85,13 @@ def get_available_years():
 # Read-only and year-independent: this is about metadata that is either present or
 # not, not about a particular reporting year's data.
 # --------------------------------------------------------------------------
-_SCOPE_SQL = """
+# Since the scope check exists, it also carries the other things a submission can
+# be wrong about without the export failing: a meteorological series marked for
+# reporting (excluded by spec._reportable, see there), no reporting timezone (every
+# DATETIME loses its offset), a unit or time resolution that is not a term of the
+# AQR3 codelist (a database seeded with uom/time abbreviations: h, d, 5min), and
+# pollution level adjustments whose AttainmentId no compliance row carries.
+_SCOPE_SQL = f"""
     WITH in_scope_station AS (
         SELECT id, name, station_eoi_code
           FROM stations
@@ -92,38 +99,64 @@ _SCOPE_SQL = """
     ),
     in_scope_point AS (
         SELECT sp.id, sp.pollutant_id, sp.unit_id, sp.time_resolution_id,
-               s.name AS station, s.station_eoi_code
+               s.name AS station, s.station_eoi_code,
+               {is_meteo('sp')} AS meteo
           FROM sampling_points sp
           JOIN in_scope_station s ON s.id = sp.station_id
          WHERE sp.report_to_eea
+    ),
+    exported_point AS (
+        SELECT * FROM in_scope_point
+         WHERE station_eoi_code IS NOT NULL AND pollutant_id > 0 AND NOT meteo
     )
     SELECT
       (SELECT count(*) FROM in_scope_station)                                  AS stations_in_scope,
       (SELECT count(*) FROM in_scope_station WHERE station_eoi_code IS NOT NULL)
                                                                                AS stations_exported,
       (SELECT count(*) FROM in_scope_point)                                    AS points_in_scope,
-      (SELECT count(*) FROM in_scope_point
-        WHERE station_eoi_code IS NOT NULL AND pollutant_id > 0)               AS points_exported,
+      (SELECT count(*) FROM exported_point)                                    AS points_exported,
       (SELECT coalesce(json_agg(x), '[]'::json) FROM (
           SELECT id, name FROM in_scope_station
            WHERE station_eoi_code IS NULL ORDER BY name LIMIT 20) x)           AS stations_without_eoi,
       (SELECT coalesce(json_agg(x), '[]'::json) FROM (
           SELECT id, station,
                  (pollutant_id IS NULL OR pollutant_id <= 0) AS no_pollutant,
+                 meteo,
                  unit_id IS NULL            AS no_unit,
                  time_resolution_id IS NULL AS no_time_resolution
             FROM in_scope_point
            WHERE station_eoi_code IS NOT NULL
-             AND (pollutant_id IS NULL OR pollutant_id <= 0
+             AND (pollutant_id IS NULL OR pollutant_id <= 0 OR meteo
                   OR unit_id IS NULL OR time_resolution_id IS NULL)
-           ORDER BY station, id LIMIT 20) x)                                   AS points_not_reportable
+           ORDER BY station, id LIMIT 20) x)                                   AS points_not_reportable,
+      (SELECT count(*) FROM in_scope_point
+        WHERE station_eoi_code IS NOT NULL AND meteo)                          AS points_meteo,
+      (SELECT coalesce(json_agg(x), '[]'::json) FROM (
+          SELECT p.id, p.station,
+                 c.notation AS unit, t.notation AS time_resolution,
+                 position('/uom/concentration/' in c.uri) = 0      AS bad_unit,
+                 position('/aq/primaryObservation/' in t.uri) = 0  AS bad_time_resolution
+            FROM exported_point p
+            JOIN eea_concentrations c ON c.id = p.unit_id
+            JOIN eea_times t          ON t.id = p.time_resolution_id
+           WHERE position('/uom/concentration/' in c.uri) = 0
+              OR position('/aq/primaryObservation/' in t.uri) = 0
+           ORDER BY p.station, p.id LIMIT 20) x)                               AS points_bad_vocabulary,
+      NOT EXISTS (SELECT 1 FROM settings WHERE timezone_id IS NOT NULL)        AS timezone_missing,
+      (SELECT coalesce(json_agg(x), '[]'::json) FROM (
+          SELECT a.attainment_id, a.adjustment_source_id
+            FROM pollution_level_adjustment a
+           WHERE NOT EXISTS (SELECT 1 FROM compliance_assessment_method c
+                              WHERE c.attainment_id = a.attainment_id)
+           ORDER BY a.attainment_id, a.adjustment_source_id LIMIT 20) x)       AS adjustments_orphaned
 """
 
 
 @dataflow_endpoint.route('/api/dataflow/scope', methods=['GET'])
 @jwt_required_with_exporting_claim()
 def export_scope():
-    """Counts of what is in scope, what will export, and what cannot."""
+    """Counts of what is in scope, what will export, and what cannot, plus the
+    metadata problems that would make a submission fail QC."""
     with CursorFromPool() as cursor:
         cursor.execute(_SCOPE_SQL)
         row = cursor.fetchone()
@@ -133,8 +166,31 @@ def export_scope():
                      'without_eoi_code': row['stations_without_eoi']},
         'sampling_points': {'in_scope': row['points_in_scope'],
                             'exported': row['points_exported'],
-                            'not_reportable': row['points_not_reportable']},
+                            'meteo': row['points_meteo'],
+                            'not_reportable': row['points_not_reportable'],
+                            'bad_vocabulary': row['points_bad_vocabulary']},
+        'settings': {'timezone_missing': row['timezone_missing']},
+        'adjustments': {'orphaned': row['adjustments_orphaned']},
     })
+
+
+@dataflow_endpoint.route('/api/dataflow/widths', methods=['GET'])
+@jwt_required_with_exporting_claim()
+def export_widths():
+    """Exported values longer than AQR3 v5.02 allows (Reportnet 3 rejects them).
+
+    `year` (optional) also checks the year-dependent tables. On demand rather than
+    with the scope check, because it renders every table, grids included.
+    """
+    year = request.args.get('year')
+    try:
+        year = int(year) if year not in (None, '') else None
+    except ValueError:
+        raise BadRequest('year must be an integer')
+    with CursorFromPool() as cursor:
+        ctx = build_context(cursor, year)
+    findings, truncated = check_widths(ctx)
+    return jsonify({'year': year, 'findings': findings, 'truncated': truncated})
 
 
 @dataflow_endpoint.route('/api/dataflow/csv/download_all', methods=['POST'])
