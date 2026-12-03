@@ -209,7 +209,6 @@ class Importing:
                     value = s.value,
                     observationverification_id = s.observationverification_id,
                     observationvalidity_id = s.observationvalidity_id,
-                    touched = now(),
                     import_value = s.import_value,
                     scaled_value = s.scaled_value
                 FROM source s
@@ -218,8 +217,8 @@ class Importing:
                 AND t.to_time = s.to_time
                 RETURNING t.sampling_point_id, t.from_time, t.to_time
             )
-            INSERT INTO observations (sampling_point_id, from_time, to_time, value, observationverification_id, observationvalidity_id, import_value, scaled_value, touched)
-            SELECT s.sampling_point_id, s.from_time, s.to_time, s.value, s.observationverification_id, s.observationvalidity_id, s.import_value, s.scaled_value, now()
+            INSERT INTO observations (sampling_point_id, from_time, to_time, value, observationverification_id, observationvalidity_id, import_value, scaled_value)
+            SELECT s.sampling_point_id, s.from_time, s.to_time, s.value, s.observationverification_id, s.observationvalidity_id, s.import_value, s.scaled_value
             FROM source s
             WHERE NOT EXISTS (
                 SELECT 1

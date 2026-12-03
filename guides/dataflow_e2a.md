@@ -25,8 +25,8 @@ Accept-Encoding: gzip        # optional, recommended
 ```
 
 - `last_request` is ISO 8601. Include the offset, e.g. `2026-12-02T10:00:00+01:00` or `2026-12-02T09:00:00Z`.
-- Rows are returned when their `touched` time is after `last_request`: new values and re-imported or rescaled ones. A typical poll uses the time of the previous poll.
-- `ResultTime` is when the row was last written, in the reporting time zone.
+- Rows are returned when their data changed after `last_request`: new values, and changes to the value, scaled value or validity (re-imports, scaling, Validate). Verification, accreditation and other updates that leave the data as it was are not sent. A typical poll uses the time of the previous poll.
+- `ResultTime` is when the row's data last changed, in the reporting time zone.
 - With no changes the response is the header row only.
 
 ```

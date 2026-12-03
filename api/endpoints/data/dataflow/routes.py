@@ -240,10 +240,10 @@ def export_table_csv(table):
 @dataflow_endpoint.route('/api/dataflow/utd', methods=['GET'])
 @jwt_required_with_exporting_claim()
 def export_utd_csv():
-    """Up-to-date delivery (formerly E2a): ObservationMeasurementResult rows changed since `last_request`.
+    """Up-to-date delivery (formerly E2a): ObservationMeasurementResult rows whose data changed since `last_request`.
 
     `last_request` is ISO 8601; give it an offset (2026-12-02T10:00:00+01:00).
-    Without one it is read in the database's time zone, which `touched` is stored in.
+    Without one it is read in the database's time zone, which `data_changed_at` is stored in.
     """
     m = DataflowModelUtd(**request.args.to_dict())
 

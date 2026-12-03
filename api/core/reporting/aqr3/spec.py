@@ -496,10 +496,12 @@ _OMR_SELECT = f"""
                o.observationverification_id AS verification,
                o.data_capture,
                tr.notation      AS time_resolution,
-               -- touched is now() in the database's own time zone (UTC in the
-               -- cluster); every other time here is stored in the reporting zone,
-               -- which the DATETIME formatter stamps on. Convert it to that zone.
-               (o.touched AT TIME ZONE current_setting('TimeZone'))
+               -- When the reported data last changed (migration 041). Rows unchanged
+               -- since before 041 have no data_changed_at; touched is the closest
+               -- time there is for them. Both are now() in the database's own time
+               -- zone (UTC in the cluster), while every other time here is in the
+               -- reporting zone the DATETIME formatter stamps on, so convert it.
+               (COALESCE(o.data_changed_at, o.touched) AT TIME ZONE current_setting('TimeZone'))
                    AT TIME ZONE (SELECT COALESCE(replace(tz.timezone_offset, 'Z', '+00:00'), '+00:00')::interval
                                  FROM settings s LEFT JOIN eea_timezones tz ON s.timezone_id = tz.id
                                  LIMIT 1) AS result_time
@@ -539,17 +541,17 @@ OMR = TableSpec(
     columns=_OMR_COLUMNS,
 )
 
-# Up-to-date (UTD, formerly E2a) delivery: the same OMR rows, but every measurement
-# written or changed since the caller's last request instead of one reporting year.
-# touched is set by imports (new and re-imported values) and scaling; QC
-# validate/verify do not set it, as in Raven 3's E2a. Not in AQR3_TABLES: it is
-# not a Reportnet3 table. Index: migration 038.
+# Up-to-date (UTD, formerly E2a) delivery: the same OMR rows, but those whose data
+# changed since the caller's last request instead of one reporting year.
+# data_changed_at moves on insert and when value, scaled_value or validity change
+# (imports, scaling, Validate); Verify, accreditation and other row updates leave
+# it alone. Not in AQR3_TABLES: it is not a Reportnet3 table. Index: migration 041.
 OMR_UTD = TableSpec(
     code='OMR', name='ObservationMeasurementResult',
     description='Measurements written or changed since a given time (up-to-date delivery).',
     params=('country_code', 'since'),
     sql=_OMR_SELECT + """
-          AND o.touched > %(since)s
+          AND o.data_changed_at > %(since)s
         ORDER BY sp.id, o.from_time
     """,
     columns=_OMR_COLUMNS,

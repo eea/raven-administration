@@ -620,31 +620,22 @@ class Migration:
         # ADACS records it in observations.meta; nothing else does, so it is only
         # derivable where meta is present.
         #
-        # The trigger suspension is load-bearing, not tidiness:
-        # raven_observations_set_timestamp_trigger sets `touched` on every UPDATE, and
-        # `touched` is exported as the AQR3 ResultTime. Without this, backfilling a
-        # derived column would rewrite the reported time of every observation it
-        # touches, silently changing what has already been submitted.
+        # Only data_capture changes, so the trigger leaves data_changed_at (the
+        # reported ResultTime) alone and just moves touched.
         cur.execute("""
             select count(*) from information_schema.columns
             where table_schema = 'public' and table_name = 'observations'
               and column_name = 'meta'
         """)
         if cur.fetchone()[0]:
-            cur.execute("alter table observations disable trigger "
-                        "raven_observations_set_timestamp_trigger")
-            try:
-                cur.execute("""
-                    update observations
-                       set data_capture = (meta->>'instrument_validity')::numeric
-                     where data_capture is null
-                       and meta ? 'instrument_validity'
-                       and (meta->>'instrument_validity') ~ '^[0-9]+(\\.[0-9]+)?$'
-                """)
-                log(f"   ✓ observations.data_capture: {cur.rowcount:,} row(s) derived from meta")
-            finally:
-                cur.execute("alter table observations enable trigger "
-                            "raven_observations_set_timestamp_trigger")
+            cur.execute("""
+                update observations
+                   set data_capture = (meta->>'instrument_validity')::numeric
+                 where data_capture is null
+                   and meta ? 'instrument_validity'
+                   and (meta->>'instrument_validity') ~ '^[0-9]+(\\.[0-9]+)?$'
+            """)
+            log(f"   ✓ observations.data_capture: {cur.rowcount:,} row(s) derived from meta")
         else:
             log("   - observations.meta absent; nothing to derive for data_capture")
 
@@ -1474,6 +1465,8 @@ class Migration:
                 # 0 -> 3 (not verified), 1 -> 1 (verified)
                 observationverification_id = 1 if verification_flag == 1 else 3
 
+                # v3 touched is when that data last changed there: kept as
+                # data_changed_at (the trigger sets touched to now()).
                 values.append((
                     id_val, sp_id, value,
                     observationverification_id, validation_flag, touched, from_time, to_time,
@@ -1484,7 +1477,7 @@ class Migration:
                 execute_values(tgt, """
                     INSERT INTO observations
                     (id, sampling_point_id, value,
-                     observationverification_id, observationvalidity_id, touched, from_time, to_time,
+                     observationverification_id, observationvalidity_id, data_changed_at, from_time, to_time,
                      import_value, scaled_value, meta)
                     VALUES %s
                     ON CONFLICT (id) DO NOTHING

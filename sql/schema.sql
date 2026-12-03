@@ -894,6 +894,7 @@ create table if not exists observations
     scaled_value               numeric(255, 5),
     data_capture               numeric(5, 2),
     meta                       jsonb,
+    data_changed_at            timestamp(6),
     constraint un_obs_spoid_fromto
         unique (sampling_point_id, from_time, to_time)
 );
@@ -905,6 +906,11 @@ comment on column observations.import_value is 'Original imported value (before 
 comment on column observations.scaled_value is 'Value after calibration scaling';
 comment on column observations.data_capture is 'AQR3 OMR_10 DataCapture (percent). Backfilled from meta->>''instrument_validity'' where ADACS supplied it.';
 comment on column observations.meta is 'NILU instrument metadata: {"instrument_flag": N, "instrument_validity": N.N}. Set by ADACS at import, never modified by QC.';
+comment on column observations.touched is
+    'When the row was last written, by anything (trigger raven_observations_set_timestamp)';
+comment on column observations.data_changed_at is
+    'When value, scaled_value or observationvalidity_id last changed, or the row was inserted. '
+    'NULL: unchanged since before migration 041. Drives UTD and the AQR3 ResultTime';
 
 -- INCLUDE lets Verify count per verification level with an index-only scan
 -- (migration 040). No separate (sampling_point_id) index: this one and
@@ -918,9 +924,11 @@ create index if not exists idx_obs_spoid_day
 create index if not exists idx_obs_spoid_year
     on observations (sampling_point_id, date_trunc('year'::text, from_time));
 
--- UTD export (GET /api/dataflow/utd) filters on touched > last_request
-create index if not exists idx_observations_touched
-    on observations (touched);
+-- UTD export (GET /api/dataflow/utd) filters on data_changed_at > last_request.
+-- Partial: rows unchanged since before migration 041 are NULL and never match.
+create index if not exists idx_observations_data_changed_at
+    on observations (data_changed_at)
+    where data_changed_at is not null;
 
 -- ---------------------------------------------------------------------------
 -- Observation change log (partitioned by year)
@@ -1785,13 +1793,23 @@ create table if not exists schema_version
 -- Functions
 -- ===========================================================================
 
--- Trigger: set touched timestamp on observations insert/update
+-- Trigger: owns touched (row last written, by anything) and data_changed_at
+-- (value, scaled_value or validity last changed; a supplied value is kept on
+-- INSERT, e.g. the v3 touched passed by the v3 -> v4 migrator). No code sets them.
 create or replace function raven_observations_set_timestamp() returns trigger
     language plpgsql
 as
 $$
 BEGIN
-    NEW.touched = now();
+    NEW.touched := now();
+    IF TG_OP = 'INSERT' THEN
+        NEW.data_changed_at := COALESCE(NEW.data_changed_at, now());
+    ELSIF (NEW.value, NEW.scaled_value, NEW.observationvalidity_id)
+          IS DISTINCT FROM (OLD.value, OLD.scaled_value, OLD.observationvalidity_id) THEN
+        NEW.data_changed_at := now();
+    ELSE
+        NEW.data_changed_at := OLD.data_changed_at;
+    END IF;
     RETURN NEW;
 END;
 $$;
@@ -2685,10 +2703,13 @@ values ('4.502.11', 'baseline: schema.sql embodies migrations 001-011'),
        ('4.502.36', 'baseline: schema.sql declares the Y/N/X columns; no zones or SR '
                     'areas to repair on a fresh install (migration 036)'),
        ('4.502.37', 'baseline: schema.sql builds observations_winter_season with validity 4 (migration 037)'),
-       ('4.502.38', 'baseline: schema.sql declares idx_observations_touched (migration 038)'),
+       -- 038's touched index was replaced by 041's data_changed_at index.
+       ('4.502.38', 'baseline: superseded by migration 041 (idx_observations_data_changed_at)'),
        -- 039 repairs stored -9900 rows; a fresh install has no observations.
        ('4.502.39', 'baseline: no-op on a fresh install -- no observations to repair '
                     '(migration 039)'),
        ('4.502.40', 'baseline: schema.sql declares idx_observations_spid_ft with INCLUDE '
-                    '(observationverification_id) (migration 040)')
+                    '(observationverification_id) (migration 040)'),
+       ('4.502.41', 'baseline: schema.sql declares observations.data_changed_at, its index and '
+                    'the trigger that sets it (migration 041)')
 on conflict (version) do nothing;

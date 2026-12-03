@@ -94,8 +94,7 @@ class Helper:
         cursor.execute("""
             UPDATE observations o
             SET value = t.value,
-                scaled_value = t.scaled_value,
-                touched = now()
+                scaled_value = t.scaled_value
             FROM temp_scaled_values t
             WHERE o.sampling_point_id = t.sampling_point_id
             AND o.from_time = t.from_time
@@ -104,8 +103,8 @@ class Helper:
 
         # Insert rows that don't exist yet (e.g. calculated results like NO)
         cursor.execute("""
-            INSERT INTO observations (sampling_point_id, from_time, to_time, value, scaled_value, import_value, observationverification_id, observationvalidity_id, touched)
-            SELECT t.sampling_point_id, t.from_time, t.to_time, t.value, t.scaled_value, t.import_value, t.observationverification_id, t.observationvalidity_id, now()
+            INSERT INTO observations (sampling_point_id, from_time, to_time, value, scaled_value, import_value, observationverification_id, observationvalidity_id)
+            SELECT t.sampling_point_id, t.from_time, t.to_time, t.value, t.scaled_value, t.import_value, t.observationverification_id, t.observationvalidity_id
             FROM temp_scaled_values t
             WHERE NOT EXISTS (
                 SELECT 1 FROM observations o
