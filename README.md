@@ -248,6 +248,24 @@ schtasks /create /SC DAILY /TN raven-aggregation /TR "python <path>\cron\refresh
 schtasks /create /SC HOURLY /TN raven-notifications /TR "python <path>\cron\email_when_missing.py"
 ```
 
+## Guides as one HTML page
+
+The guides in `guides/*.md` can be read as one page with a contents sidebar, screenshots and
+diagrams included:
+
+```bash
+node guides/build_html.mjs                        # writes guides/raven_docs.html
+node guides/build_html.mjs --version 4.502.40.4   # with the full deploy version
+```
+
+The page shows the deploy version: `--version`, else `APP_VERSION`, else the schema version of
+the newest migration in `sql/migrations/` (for example `4.502.40`, without the build counter).
+
+The `.md` files stay the source; rerun the script after editing them. The result is a single
+self-contained file (about 20 MB) that opens from disk without a server or internet, so it can
+be shared as an attachment. The first run needs internet to fetch the markdown and diagram
+libraries into `guides/.vendor/`. Both are git-ignored.
+
 ## Development
 
 **Create a virtual environment and activate it**

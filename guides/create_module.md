@@ -15,7 +15,7 @@ from core.jwt_ext_custom import jwt_required_with_data_claim
 test_endpoint = Blueprint('test', __name__)
 
 
-@test_endpoint.route('/api/test', methods=['GET'])
+@test_endpoint.route('/api/data/test', methods=['GET'])
 @jwt_required_with_data_claim()
 def test():
     with CursorFromPool() as cursor:
@@ -31,7 +31,7 @@ def test():
 
 ### Register route
 
-File: api/core/endpoints.py
+File: api/core/endpoints.py, inside `Endpoints.init_app`
 
 ```python
 ...
@@ -125,16 +125,17 @@ const routes = [
 
 ### Add to menu
 
-File: client/src/components/MenuBar.vue
+File: client/src/composables/useNavigation.js (the sidebar and the Go to page palette both read it)
 
 ```javascript
 ...
 
 const getmodules = () => {
-  var token = sessionStorage.getItem("token");
+  const token = sessionStorage.getItem("token");
   if (!token) return [];
-  const jwt = jwt_decode(token);
-  return [
+  const jwt = jwtDecode(token);
+  ...
+  const rawModules = [
     ...
     {
       group: "Data",

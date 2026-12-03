@@ -170,3 +170,7 @@ client/src/plugins/
 client/test-results
 
 plan
+
+# Single-page HTML of guides/*.md (node guides/build_html.mjs)
+guides/.vendor/
+guides/raven_docs.html

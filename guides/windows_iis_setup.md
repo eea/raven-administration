@@ -7,14 +7,13 @@ Work in progress
 - Git
 - Application request routing installed and enabled
   - https://www.iis.net/downloads/microsoft/application-request-routing
-  - https://bmscloud.no/vapcloud/help/engineeringhelp/en-us/23598993547.html
 
 ## Setup
 
 ### Clone repository:
 
 ```powershell
-git clone https://git.nilu.no/raven/raven-administration
+git clone https://github.com/eea/raven-administration
 ```
 
 ### Install and build client
@@ -24,7 +23,7 @@ This will create a `dist` folder
 
 ```powershell
 npm install
-npm build
+npm run build
 ```
 
 ### Create a web.config file in the `dist` folder
@@ -61,7 +60,7 @@ Inside the `api`folder, create a virtual environment, activate it and install pa
 
 ```powershell
 python -m venv venv
-\venv\Scripts\activate
+.\venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
