@@ -22,7 +22,7 @@ import IconPlugin from "~icons/tabler/puzzle";
 import IconNewVersion from "~icons/tabler/cloud-download";
 import IconCollapse from "~icons/tabler/layout-sidebar-left-collapse";
 import IconExpand from "~icons/tabler/layout-sidebar-left-expand";
-import IconLogo from "~icons/tabler/feather";
+import BrandLogo from "./BrandLogo.vue";
 import IconPalette from "~icons/tabler/palette";
 import { PALETTES, palette, applyPalette } from "../helpers/palette";
 
@@ -173,9 +173,7 @@ defineExpose({ focusFilter: () => filterInput.value?.focus() });
     <div class="flex items-center gap-3 h-16 shrink-0" :class="rail ? 'justify-center px-0' : 'px-4'">
       <a :href="router.resolve({ name: 'Home' }).href" class="flex items-center gap-3 min-w-0 no-underline! cursor-pointer"
         title="Go to start page" @click.prevent="goHome">
-        <div class="logo grid place-items-center size-9 rounded-xl shrink-0 text-white shadow-lg shadow-black/25">
-          <IconLogo class="text-[1.15rem]" />
-        </div>
+        <BrandLogo class="size-9 rounded-xl shrink-0 shadow-lg shadow-black/25" icon-class="text-[1.15rem]" />
         <div v-if="!rail" class="min-w-0 leading-tight">
           <div class="font-display n-strong font-bold text-[1.05rem] tracking-tight truncate">{{ branding.appName }}</div>
           <div class="text-[0.72rem] uppercase tracking-[0.14em] n-faint truncate">{{ branding.subtitle }}</div>
@@ -364,7 +362,6 @@ defineExpose({ focusFilter: () => filterInput.value?.focus() });
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--nav-accent) 60%, transparent);
 }
 
-.logo { background: var(--logo-bg); }
 .avatar {
   background: var(--avatar-bg);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--nav-fg) 10%, transparent);

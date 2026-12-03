@@ -4,7 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 
 import Auth from "../../helpers/auth";
 import { branding } from "../../helpers/branding";
-import IconLogo from "~icons/tabler/feather";
+import BrandLogo from "../../components/BrandLogo.vue";
 import IconUser from "~icons/tabler/user";
 import IconLock from "~icons/tabler/lock";
 import IconArrow from "~icons/tabler/arrow-right";
@@ -75,7 +75,7 @@ const reset = () => {
     <!-- Brand panel -->
     <section class="hero relative hidden lg:flex flex-col justify-between p-12 text-white overflow-hidden">
       <div class="flex items-center gap-3">
-        <div class="logo grid place-items-center size-11 rounded-2xl shadow-lg shadow-black/30"><IconLogo class="text-xl" /></div>
+        <BrandLogo class="size-11 rounded-2xl shadow-lg shadow-black/30" icon-class="text-xl" />
         <div class="leading-tight">
           <div class="font-display font-bold text-xl">{{ branding.appName }}</div>
           <div class="text-[0.72rem] uppercase tracking-[0.16em] text-white/50">{{ branding.subtitle }}</div>
@@ -97,7 +97,7 @@ const reset = () => {
     <section class="flex items-center justify-center p-6 sm:p-10">
       <div class="w-full max-w-sm animate-fade-in">
         <div class="lg:hidden flex items-center gap-3 mb-8">
-          <div class="logo grid place-items-center size-10 rounded-xl text-white"><IconLogo class="text-lg" /></div>
+          <BrandLogo class="size-10 rounded-xl" icon-class="text-lg" />
           <div class="font-display font-bold text-xl text-nord0">{{ branding.appName }}</div>
         </div>
 
@@ -176,9 +176,6 @@ const reset = () => {
   background-size: 22px 22px;
   mask-image: linear-gradient(180deg, transparent, black 40%, transparent);
   pointer-events: none;
-}
-.logo {
-  background: var(--logo-bg);
 }
 .pill {
   @apply inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm bg-white/[0.07] ring-1 ring-white/10 text-white/80;
