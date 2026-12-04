@@ -1,11 +1,14 @@
 /**
  * Colour palette selection. The palettes themselves live in assets/palettes.css;
- * this only sets <html data-palette> and remembers the choice per browser.
+ * this sets <html data-palette>, remembers the user's choice per browser, and follows
+ * the site settings (Misc -> Settings): a default palette, and whether users may switch.
  */
-import { ref, watch } from "vue";
+import { reactive, ref, watch } from "vue";
 import { branding } from "./branding";
+import { brandGlyph } from "./brandGlyph";
 
 const KEY = "raven_palette";
+const SITE_KEY = "raven_site_appearance"; // last known site settings, so a reload starts right
 
 export const PALETTES = [
   { id: "graphite", name: "Graphite", nav: "#15181e", accent: "#0d9488" },
@@ -16,17 +19,38 @@ export const PALETTES = [
   { id: "indigo", name: "Indigo", nav: "#111a33", accent: "#4f46e5" }
 ];
 const DEFAULT = "graphite";
+const known = (id) => PALETTES.some((p) => p.id === id);
 
-const read = () => {
+// The user's own choice in this browser, or null.
+const readChoice = () => {
   try {
     const v = localStorage.getItem(KEY);
-    return PALETTES.some((p) => p.id === v) ? v : DEFAULT;
+    return known(v) ? v : null;
   } catch {
-    return DEFAULT;
+    return null;
   }
 };
 
-export const palette = ref(read());
+const readSite = () => {
+  try {
+    return JSON.parse(localStorage.getItem(SITE_KEY)) || {};
+  } catch {
+    return {};
+  }
+};
+
+// Site settings (GET /api/misc/settings/appearance), seeded from the last known values.
+const cached = readSite();
+export const site = reactive({
+  defaultPalette: known(cached.defaultPalette) ? cached.defaultPalette : DEFAULT,
+  showSwitcher: cached.showSwitcher !== false
+});
+
+// The site default, or the user's choice when users may switch. A hidden switcher
+// overrides the choice but does not erase it.
+const effective = () => (site.showSwitcher && readChoice()) || site.defaultPalette;
+
+export const palette = ref(effective());
 
 // Same drawing as public/favicon.svg (the sidebar logo), with the gradient stops filled in.
 const faviconSvg = (stops) =>
@@ -52,26 +76,17 @@ const setFavicon = (link, href) => {
   link.setAttribute("href", href);
 };
 
-// A custom image as a white shape on the palette's gradient tile, as a PNG data URL.
-// Same layout as faviconSvg: rounded square, glyph inset to 70%.
+// A custom image as a white glyph on the palette's gradient tile, as a PNG data URL.
+// Same layout as faviconSvg: rounded square, glyph inset to 70%. brandGlyph keys out a
+// logo's own tile background, so a logo on a dark square doesn't become a white block.
 const tintedFavicon = (src, stops) =>
-  new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => {
+  brandGlyph(src).then(loadImage).then((img) => {
       const size = 64;
       const inset = size * 0.15;
       const glyphSize = size - 2 * inset;
       const scale = Math.min(glyphSize / (img.naturalWidth || glyphSize), glyphSize / (img.naturalHeight || glyphSize));
       const w = (img.naturalWidth || glyphSize) * scale;
       const h = (img.naturalHeight || glyphSize) * scale;
-
-      const glyph = document.createElement("canvas");
-      glyph.width = glyph.height = size;
-      const g = glyph.getContext("2d");
-      g.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
-      g.globalCompositeOperation = "source-in";
-      g.fillStyle = "#fff";
-      g.fillRect(0, 0, size, size);
 
       const canvas = document.createElement("canvas");
       canvas.width = canvas.height = size;
@@ -82,9 +97,14 @@ const tintedFavicon = (src, stops) =>
       c.beginPath();
       c.roundRect(0, 0, size, size, size * (5.5 / 24));
       c.fill();
-      c.drawImage(glyph, 0, 0);
-      resolve(canvas.toDataURL("image/png"));
-    };
+      c.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+      return canvas.toDataURL("image/png");
+  });
+
+const loadImage = (src) =>
+  new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
     img.onerror = reject;
     img.src = src;
   });
@@ -129,13 +149,38 @@ const applyFavicon = () => {
 
 watch(() => [branding.logo, branding.logoFollowPalette, branding.favicon, branding.faviconFollowPalette], applyFavicon);
 
-export const applyPalette = (id = palette.value) => {
-  palette.value = PALETTES.some((p) => p.id === id) ? id : DEFAULT;
+// applyPalette(id): the user picked a palette; remember it. applyPalette(): show what
+// applies now (the choice or the site default) without changing the stored choice.
+export const applyPalette = (id) => {
+  if (id !== undefined && known(id) && site.showSwitcher) {
+    try {
+      localStorage.setItem(KEY, id);
+    } catch {
+      /* storage unavailable: choice lasts for this page only */
+    }
+    palette.value = id;
+  } else {
+    palette.value = effective();
+  }
   document.documentElement.dataset.palette = palette.value;
   applyFavicon();
+};
+
+// Fetch the site settings (no login needed), cache them, and re-apply the palette.
+export const loadSiteAppearance = async () => {
   try {
-    localStorage.setItem(KEY, palette.value);
+    const r = await fetch("/api/misc/settings/appearance");
+    if (!r.ok) return;
+    const s = await r.json();
+    site.defaultPalette = known(s.default_palette) ? s.default_palette : DEFAULT;
+    site.showSwitcher = s.show_palette_switcher !== false;
+    try {
+      localStorage.setItem(SITE_KEY, JSON.stringify({ defaultPalette: site.defaultPalette, showSwitcher: site.showSwitcher }));
+    } catch {
+      /* storage unavailable: fetched again on the next load */
+    }
+    applyPalette();
   } catch {
-    /* storage unavailable: choice lasts for this page only */
+    /* offline or older API: keep the cached / built-in settings */
   }
 };

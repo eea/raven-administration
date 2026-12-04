@@ -24,7 +24,7 @@ import IconCollapse from "~icons/tabler/layout-sidebar-left-collapse";
 import IconExpand from "~icons/tabler/layout-sidebar-left-expand";
 import BrandLogo from "./BrandLogo.vue";
 import IconPalette from "~icons/tabler/palette";
-import { PALETTES, palette, applyPalette } from "../helpers/palette";
+import { PALETTES, palette, applyPalette, site } from "../helpers/palette";
 
 const props = defineProps({
   show: Boolean,
@@ -274,7 +274,8 @@ defineExpose({ focusFilter: () => filterInput.value?.focus() });
           <IconLogout class="text-lg" />
         </button>
       </div>
-      <!-- Palette picker (trial: compare colour schemes live) -->
+      <!-- Palette picker; hidden when Misc -> Settings turns the switcher off -->
+      <template v-if="site.showSwitcher">
       <div v-if="!rail" class="mt-2 flex items-center gap-2 px-2.5 h-8">
         <IconPalette class="n-muted text-base shrink-0" />
         <div class="flex items-center gap-1.5">
@@ -293,6 +294,7 @@ defineExpose({ focusFilter: () => filterInput.value?.focus() });
       <button v-else class="mt-1 w-full grid place-items-center h-8 rounded-lg n-hover" title="Next palette" @click="cyclePalette">
         <IconPalette class="text-base" />
       </button>
+      </template>
       <button v-if="!mobile" class="mt-2 w-full flex items-center gap-2 h-8 rounded-lg n-muted n-hover transition text-xs" :class="rail ? 'justify-center' : 'px-2.5'" :title="rail ? 'Expand sidebar' : 'Collapse sidebar'" @click="emit('toggle-collapse')">
         <IconExpand v-if="rail" class="text-base" />
         <template v-else>

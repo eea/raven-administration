@@ -456,7 +456,11 @@ create table if not exists settings
     --   { hidden_columns: [...], rules: [ {id, label, action, enabled_by_default,
     --                                      match, conditions: [{field, op, value}]} ] }
     -- Rule ids are stable slugs because user_log_preferences references them.
-    observation_log_config jsonb not null default '{}'::jsonb
+    observation_log_config jsonb not null default '{}'::jsonb,
+    -- Site appearance (migration 042). NULL default_palette = the client's built-in
+    -- default; no FK, the palettes are defined in the client.
+    default_palette        varchar(32),
+    show_palette_switcher  boolean not null default true
 );
 
 -- ---------------------------------------------------------------------------
@@ -2711,5 +2715,7 @@ values ('4.502.11', 'baseline: schema.sql embodies migrations 001-011'),
        ('4.502.40', 'baseline: schema.sql declares idx_observations_spid_ft with INCLUDE '
                     '(observationverification_id) (migration 040)'),
        ('4.502.41', 'baseline: schema.sql declares observations.data_changed_at, its index and '
-                    'the trigger that sets it (migration 041)')
+                    'the trigger that sets it (migration 041)'),
+       ('4.502.42', 'baseline: schema.sql declares settings.default_palette and '
+                    'settings.show_palette_switcher (migration 042)')
 on conflict (version) do nothing;

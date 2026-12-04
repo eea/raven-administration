@@ -15,5 +15,10 @@ class SettingsModel(RavenBaseModel):
     # load-bearing, not a convenience.
     observation_log_config: Optional[dict] = None
 
+    # Site appearance (migration 042). Optional for the same reason: absent = leave alone.
+    # default_palette '' or None = the client's built-in default.
+    default_palette: Optional[str] = None
+    show_palette_switcher: Optional[bool] = None
+
     def __getitem__(self, key):
         return super().__getattribute__(key)
