@@ -23,12 +23,14 @@ const OUT = join(DIR, 'raven_docs.html');
 const VENDOR = join(DIR, '.vendor');
 
 // Reading order. Guides not listed here are appended alphabetically.
-// EXCLUDE: files left out of the page (raven.md is an empty placeholder).
-const EXCLUDE = ['raven.md'];
+// EXCLUDE: files left out of the page (raven.md is an empty placeholder; the yearly
+// work report is not user documentation).
+const EXCLUDE = ['raven.md', 'raven_2026_report.md'];
 const ORDER = [
   'technical_overview.md',
   'raven_pages.md',
   'raven_db_vs_reporting_schema.md',
+  'raven3_to_raven4.md',
   'dataflow_e2a.md',
   'import_via_api.md',
   'create_module.md',
