@@ -6,7 +6,7 @@
  *  - desktop collapsed: 72px icon rail; hovering (or tapping) a group icon opens a flyout
  *  - mobile           : off-canvas drawer, always expanded, closes on navigation
  */
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import Auth from "../helpers/auth";
 import Eventy from "../helpers/eventy";
@@ -109,6 +109,7 @@ const openFlyout = (g, ev) => {
   const estimated = 56 + g.items.length * 38;
   const top = Math.max(8, Math.min(rect.top - 6, window.innerHeight - estimated - 8));
   flyout.value = { group: g, top };
+  userMenu.value = null;
 };
 const scheduleClose = () => {
   clearTimeout(flyoutTimer);
@@ -117,10 +118,32 @@ const scheduleClose = () => {
 const keepFlyout = () => clearTimeout(flyoutTimer);
 watch(rail, () => (flyout.value = null));
 
-const cyclePalette = () => {
-  const i = PALETTES.findIndex((p) => p.id === palette.value);
-  applyPalette(PALETTES[(i + 1) % PALETTES.length].id);
+// ── rail user menu (sign out + palette) ─────────────────────────────────────
+const userMenu = ref(null); // { bottom }
+const userMenuEl = ref(null);
+// Opens on hover like the group flyouts; click toggles it for touch screens.
+let userMenuTimer = null;
+const openUserMenu = (ev) => {
+  clearTimeout(userMenuTimer);
+  clearTimeout(flyoutTimer);
+  flyout.value = null;
+  const rect = ev.currentTarget.getBoundingClientRect();
+  userMenu.value = { bottom: Math.max(8, window.innerHeight - rect.bottom) };
 };
+const scheduleUserMenuClose = () => {
+  clearTimeout(userMenuTimer);
+  userMenuTimer = setTimeout(() => (userMenu.value = null), 160);
+};
+const keepUserMenu = () => clearTimeout(userMenuTimer);
+const toggleUserMenu = (ev) => (userMenu.value ? (userMenu.value = null) : openUserMenu(ev));
+const onDocPointer = (e) => {
+  if (!userMenu.value) return;
+  if (userMenuEl.value?.contains(e.target) || e.target.closest?.(".avatar-btn")) return;
+  userMenu.value = null;
+};
+watch(rail, () => (userMenu.value = null));
+onMounted(() => document.addEventListener("pointerdown", onDocPointer));
+onUnmounted(() => document.removeEventListener("pointerdown", onDocPointer));
 
 // ── footer ──────────────────────────────────────────────────────────────────
 const goto_git_changelog = () => {
@@ -142,6 +165,7 @@ const onCopyVersion = async () => {
 
 // "/" focuses the menu filter when the user is not typing somewhere.
 const onKey = (e) => {
+  if (e.key === "Escape" && userMenu.value) return (userMenu.value = null);
   if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
   const t = e.target;
   if (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName))) return;
@@ -264,9 +288,24 @@ defineExpose({ focusFilter: () => filterInput.value?.focus() });
 
     <!-- Footer -->
     <div class="shrink-0 n-border-t p-2.5">
-      <div class="flex items-center gap-2.5" :class="rail ? 'flex-col' : ''">
+      <!-- rail: the avatar opens a menu with sign out and the palette picker -->
+      <div v-if="rail" class="flex justify-center">
+        <button
+          class="avatar avatar-btn grid place-items-center size-9 rounded-full text-[0.8rem] font-semibold text-white shrink-0"
+          :class="userMenu && 'avatar-open'"
+          :title="user.name || 'Account'"
+          aria-haspopup="menu"
+          :aria-expanded="!!userMenu"
+          @mouseenter="openUserMenu"
+          @mouseleave="scheduleUserMenuClose"
+          @click="toggleUserMenu"
+        >
+          {{ user.initials }}
+        </button>
+      </div>
+      <div v-else class="flex items-center gap-2.5">
         <div class="avatar grid place-items-center size-9 rounded-full text-[0.8rem] font-semibold text-white shrink-0" :title="user.name">{{ user.initials }}</div>
-        <div v-if="!rail" class="min-w-0 flex-1 leading-tight">
+        <div class="min-w-0 flex-1 leading-tight">
           <div class="n-strong text-sm font-medium truncate">{{ user.name || "Signed in" }}</div>
           <div class="text-[0.72rem] n-muted font-mono cursor-pointer n-hover-accent truncate" title="Double-click to copy" @dblclick="onCopyVersion">v{{ version.current }}</div>
         </div>
@@ -275,8 +314,8 @@ defineExpose({ focusFilter: () => filterInput.value?.focus() });
         </button>
       </div>
       <!-- Palette picker; hidden when Misc -> Settings turns the switcher off -->
-      <template v-if="site.showSwitcher">
-      <div v-if="!rail" class="mt-2 flex items-center gap-2 px-2.5 h-8">
+      <template v-if="site.showSwitcher && !rail">
+      <div class="mt-2 flex items-center gap-2 px-2.5 h-8">
         <IconPalette class="n-muted text-base shrink-0" />
         <div class="flex items-center gap-1.5">
           <button
@@ -291,9 +330,6 @@ defineExpose({ focusFilter: () => filterInput.value?.focus() });
           />
         </div>
       </div>
-      <button v-else class="mt-1 w-full grid place-items-center h-8 rounded-lg n-hover" title="Next palette" @click="cyclePalette">
-        <IconPalette class="text-base" />
-      </button>
       </template>
       <button v-if="!mobile" class="mt-2 w-full flex items-center gap-2 h-8 rounded-lg n-muted n-hover transition text-xs" :class="rail ? 'justify-center' : 'px-2.5'" :title="rail ? 'Expand sidebar' : 'Collapse sidebar'" @click="emit('toggle-collapse')">
         <IconExpand v-if="rail" class="text-base" />
@@ -324,6 +360,50 @@ defineExpose({ focusFilter: () => filterInput.value?.focus() });
             <component :is="i.icon" class="item-icon" />
             <span class="truncate">{{ i.name }}</span>
           </a>
+        </div>
+      </div>
+    </Transition>
+  </Teleport>
+
+  <!-- Rail user menu -->
+  <Teleport to="body">
+    <Transition name="flyout">
+      <div
+        v-if="rail && userMenu"
+        ref="userMenuEl"
+        role="menu"
+        class="fixed z-[600] left-[78px] w-64 rounded-xl nav-fly n-text py-2 text-[0.93rem]"
+        :style="{ bottom: userMenu.bottom + 'px' }"
+        @mouseenter="keepUserMenu"
+        @mouseleave="scheduleUserMenuClose"
+      >
+        <div class="px-3.5 pt-1 pb-2 flex items-center gap-2.5">
+          <div class="avatar grid place-items-center size-8 rounded-full text-[0.75rem] font-semibold text-white shrink-0">{{ user.initials }}</div>
+          <div class="min-w-0 flex-1 leading-tight">
+            <div class="n-strong text-sm font-medium truncate">{{ user.name || "Signed in" }}</div>
+            <div class="text-[0.72rem] n-muted font-mono cursor-pointer n-hover-accent truncate" title="Double-click to copy" @dblclick="onCopyVersion">v{{ version.current }}</div>
+          </div>
+        </div>
+        <div v-if="site.showSwitcher" class="px-3.5 py-2 n-border-t flex items-center gap-2">
+          <IconPalette class="n-muted text-base shrink-0" />
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <button
+              v-for="p in PALETTES"
+              :key="p.id"
+              class="swatch"
+              :class="palette === p.id && 'swatch-on'"
+              :style="{ '--sw-nav': p.nav, '--sw-accent': p.accent }"
+              :title="p.name"
+              :aria-label="p.name + ' palette'"
+              @click="applyPalette(p.id)"
+            />
+          </div>
+        </div>
+        <div class="px-1.5 pt-1 n-border-t">
+          <button role="menuitem" class="item w-full" @click="userMenu = null; signout()">
+            <IconLogout class="item-icon" />
+            <span>Sign out</span>
+          </button>
         </div>
       </div>
     </Transition>
@@ -367,6 +447,13 @@ defineExpose({ focusFilter: () => filterInput.value?.focus() });
 .avatar {
   background: var(--avatar-bg);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--nav-fg) 10%, transparent);
+}
+.avatar-btn {
+  @apply cursor-pointer transition;
+}
+.avatar-btn:hover,
+.avatar-open {
+  box-shadow: 0 0 0 2px var(--nav-accent);
 }
 
 .nav-kbd {
