@@ -69,9 +69,19 @@ export default {
   /*General*/
   --dp-font-family: inherit; /*Font family for the date picker*/
 
-  --dp-input-padding: 3px 30px 3px 12px; /*Padding in the input*/
+  /* Same vertical padding and corners as .input/.select/.button (py-1.5, rounded-lg),
+     so a picker lines up with the buttons and selects next to it. */
+  --dp-input-padding: 0.375rem 30px 0.375rem 0.75rem; /*Padding in the input*/
+  --dp-border-radius: 0.5rem;
 
   /*Font sizes*/
   --dp-font-size: 0.9rem; /*Default font-size*/
+}
+
+/* The field itself uses the page's font size and line height, like .input, so its
+   height matches exactly; the calendar popup keeps the smaller --dp-font-size. */
+.dp__input {
+  font-size: inherit;
+  line-height: inherit;
 }
 </style>

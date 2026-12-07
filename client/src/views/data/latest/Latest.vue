@@ -27,6 +27,8 @@ import CommonLayout from "../../../components/CommonLayout.vue";
 import ToolBar from "../../../components/ToolBar.vue";
 import DataTable from "../../../components/DataTable.vue";
 import CmdK from "../../../components/CmdK.vue";
+import FavoritesPicker from "../../../components/favorites/FavoritesPicker.vue";
+import IconClose from "~icons/mdi/close";
 
 const q = ref("");
 const data = ref([]);
@@ -109,7 +111,18 @@ const loadData = async () => {
   if (result) data.value = result;
 };
 
-const cmp_data = computed(() => filterList(q.value, data.value));
+// Optional favorite filter: only rows whose sampling point is in the favorite.
+// String-normalize ids — favorites may store them as numbers.
+const activeFavorite = ref(null);
+
+const cmp_data = computed(() => {
+  let list = data.value;
+  if (activeFavorite.value) {
+    const ids = new Set((activeFavorite.value.config?.seriesIds || []).map(String));
+    list = list.filter((d) => ids.has(String(d.id)));
+  }
+  return filterList(q.value, list);
+});
 
 const getRowStyle = (params) => {
   const row = params.data;
@@ -153,6 +166,13 @@ const onGoto = (name) => {
         <icon-heart v-if="isDefault" class="text-nord10 text-sm self-center" />
         <icon-heart-outline v-else class="text-nord3 text-sm self-center" />
       </CircleHover>
+      <div class="self-center flex items-center gap-2 ml-6">
+        <FavoritesPicker title="Filter by favorite" @select="activeFavorite = $event" />
+        <div v-if="activeFavorite" class="flex items-center gap-1 px-2 py-0.5 rounded-full bg-nord6 border border-nord4 text-xs font-normal text-nord2 cursor-pointer hover:border-nord11 select-none" title="Clear favorite filter" @click="activeFavorite = null">
+          <span class="truncate max-w-40">{{ activeFavorite.name }}</span>
+          <icon-close class="text-nord3" />
+        </div>
+      </div>
       <div class="self-center flex gap-2 ml-10" v-if="showAqiToggle">
         <div class="flex items-center gap-1">
           <input v-model="aqi_type" type="radio" value="eea" id="aqi_eea" class="cursor-pointer accent-[#74992e]" />

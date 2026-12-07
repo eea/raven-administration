@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted, shallowRef } from "vue";
+import { ref, computed, onMounted, shallowRef, nextTick } from "vue";
 import CommonLayout from "../../../components/CommonLayout.vue";
 import ToolBar from "../../../components/ToolBar.vue";
 import Container from "../../../components/Container.vue";
@@ -142,16 +142,39 @@ const cmp_years = computed(() => {
     .map((p) => String(p));
 });
 
-// Optional favorite filter: only show datasets whose sampling point is in the
-// favorite. String-normalize ids — favorites may store them as numbers.
+// Optional favorite filter: narrows the station list to the stations that hold the
+// favorite's series, and the datasets to those series. String-normalize ids —
+// favorites may store them as numbers.
 const activeFavorite = ref(null);
+const favoriteIds = computed(() => (activeFavorite.value ? new Set((activeFavorite.value.config?.seriesIds || []).map(String)) : null));
+
+const cmp_stations = computed(() => {
+  const ids = favoriteIds.value;
+  if (!ids) return stations.value;
+  return stations.value.filter((s) => (s.sampling_point_ids || []).some((id) => ids.has(String(id))));
+});
+
+const applyFavorite = async (favorite) => {
+  const ids = new Set((favorite.config?.seriesIds || []).map(String));
+  const list = stations.value.filter((s) => (s.sampling_point_ids || []).some((id) => ids.has(String(id))));
+  if (!list.length) {
+    Eventy.showHideMessage(`None of the series in "${favorite.name}" have data to verify`, "error");
+    return;
+  }
+  activeFavorite.value = favorite;
+  const changed = !list.some((s) => s.id == stationId.value);
+  if (changed) {
+    stationId.value = list[0].id;
+    // The year list follows the station; let it settle before loading.
+    await nextTick();
+  }
+  if (changed || !showTable.value) await showDatasets();
+};
 
 const cmp_datasets = computed(() => {
   let list = datasets.value;
-  if (activeFavorite.value) {
-    const ids = new Set((activeFavorite.value.config?.seriesIds || []).map(String));
-    list = list.filter((d) => ids.has(String(d.id)));
-  }
+  const ids = favoriteIds.value;
+  if (ids) list = list.filter((d) => ids.has(String(d.id)));
   return filterList(q.value, list);
 });
 
@@ -237,7 +260,7 @@ const onDownload = () => {
         <div>
           <div class="font-bold">Station</div>
           <select class="select w-56" v-model="stationId">
-            <option v-for="opt in stations" :key="opt.id" :value="opt.id">{{ opt.name }}</option>
+            <option v-for="opt in cmp_stations" :key="opt.id" :value="opt.id">{{ opt.name }}</option>
           </select>
         </div>
         <div>
@@ -253,7 +276,7 @@ const onDownload = () => {
         <div>
           <div>&nbsp;</div>
           <div class="flex items-center gap-2 h-9">
-            <FavoritesPicker title="Filter by favorite" @select="activeFavorite = $event" />
+            <FavoritesPicker title="Filter by favorite" @select="applyFavorite" />
             <div v-if="activeFavorite" class="flex items-center gap-1 px-2 py-0.5 rounded-full bg-nord6 border border-nord4 text-xs text-nord2 cursor-pointer hover:border-nord11 select-none" title="Clear favorite filter" @click="activeFavorite = null">
               <span class="truncate max-w-40">{{ activeFavorite.name }}</span>
               <icon-close class="text-nord3" />
