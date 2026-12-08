@@ -33,6 +33,7 @@ const ORDER = [
   'raven3_to_raven4.md',
   'dataflow_e2a.md',
   'import_via_api.md',
+  'pnsd_user_guide.md',
   'create_module.md',
   'windows_iis_setup.md',
 ];

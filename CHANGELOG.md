@@ -2,24 +2,34 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [4.502.44.1] - 2026-12-08
 
-- Ultrafine particles (AAQD 2024/2881): particle number size distribution (PNSD)
-  is stored in `observations_pnsd`, imported through `POST /api/imports/pnsd` and
-  reported in AQR3 OMP `ObservationMeasurementResultPNSD.csv`. Sampling points get a
-  PNSD Inversion field (OMP_17, `aq/PNSDinversion`). The unit `particles.cm-3`, used
-  by UFP total number series in OMR, is now in the offline seed. Migration 044.
-- AQR3 export follows the online reporting guide, which supersedes the June 2026
-  workbook: Value 3 decimals, latitude/longitude 6 decimals, CAM_12 renamed
-  `RelativeUncertaintyValue`, and the guide's column widths.
-- Vocabulary loader: AUT_03, SPP_08 and SPP_09 try the online guide's vocabularies
-  first (`aq/authorityrole`, `aq/samplingprocessmethod`, `aq/samplingprocessequipment`),
-  then fall back to the old ones. DOC_03 reads `aq/documenttype`. The six Y/N/X flags
-  stay CHECK-constrained columns. Deletion stays boolean and is exported Y/N.
-- Recalculate compliance checks the online guide's CAM key (AttainmentId +
-  AssessmentMethodId + DataAggregationProcessId). Two regimes that give a sampling
-  point the same AttainmentId are reported as `attainment_clash` rather than
-  exported as duplicate keys. The CAM CSV is ordered by AttainmentId.
+- **Ultrafine particles (AAQD 2024/2881)**
+  - Particle number size distribution (PNSD) stored per size bin in `observations_pnsd` (migration 044).
+  - PNSD import `POST /api/imports/pnsd` and read `POST /api/data/pnsd`.
+  - New AQR3 table OMP `ObservationMeasurementResultPNSD.csv` (18 tables in all).
+  - Sampling points get a **PNSD Inversion** field (OMP_17, `aq/PNSDinversion`).
+  - Unit `particles.cm-3` is available on every install, including ones that never loaded
+    EEA's vocabularies (migration 044 and the offline seed). UFP and PNSD series use it.
+  - User guide: `guides/pnsd_user_guide.md`.
+- **AQR3 export follows the online reporting guide**, which supersedes the June 2026 workbook
+  - Value written with 3 decimals; latitude and longitude with 6.
+  - CAM_12 renamed `RelativeUncertaintyValue`.
+  - Column widths as in the guide (ids up to 100 characters, Unit 20).
+- **Vocabularies**
+  - AuthorityRole, sampling method and sampling equipment try the new vocabularies first
+    (`aq/authorityrole`, `aq/samplingprocessmethod`, `aq/samplingprocessequipment`),
+    then fall back to the old ones.
+  - DocumentType reads `aq/documenttype`.
+  - The Y/N/X flags are codelists enforced by CHECK constraints.
+  - Deletion stays a true/false field, exported as Y/N.
+- **Compliance (CAM)**
+  - Recalculate compliance checks the guide's key: AttainmentId + AssessmentMethodId +
+    DataAggregationProcessId.
+  - Two regimes giving a sampling point the same AttainmentId are skipped as
+    `attainment_clash` instead of exported as duplicate keys.
+  - The CAM CSV is ordered by AttainmentId.
+- **Docs:** reporting schema, API import and pages guides updated.
 
 ## [4.0.0]
 
