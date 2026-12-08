@@ -22,10 +22,10 @@ def latest():
             SELECT
                 sp.id AS id,
                 -- Both are endDates, in the network's time zone (observations are
-                -- stored without one). sp.from_time is the first observation's
+                -- stored without one). sp.data_from_time is the first observation's
                 -- *start*, so the first endDate comes from the observation itself.
                 to_char(f.to_time,  'yyyy-mm-dd HH24:mi') AS from_time,
-                to_char(sp.to_time, 'yyyy-mm-dd HH24:mi') AS to_time,
+                to_char(sp.data_to_time, 'yyyy-mm-dd HH24:mi') AS to_time,
                 tz.notation          AS timezone,
                 o.observationvalidity_id,
                 o.observationverification_id,
@@ -37,8 +37,8 @@ def latest():
                 COALESCE(NULLIF(me.notation, ''), me.label) AS equipment,
                 pr.equipment_identifier,
                 CASE
-                    WHEN sp.to_time > NOW() - INTERVAL '3 hours'  THEN 0
-                    WHEN sp.to_time > NOW() - INTERVAL '6 months' THEN 1
+                    WHEN sp.data_to_time > NOW() - INTERVAL '3 hours'  THEN 0
+                    WHEN sp.data_to_time > NOW() - INTERVAL '6 months' THEN 1
                     ELSE 2
                 END                   AS status,
                 NULLIF(o.value, 'NaN')::double precision AS value,
@@ -55,14 +55,14 @@ def latest():
                 sampling_points          sp
                 -- The series' newest observation, found through the
                 -- (sampling_point_id, from_time, to_time) index. A plain join on
-                -- o.to_time = sp.to_time has no usable index and scans every
+                -- o.to_time = sp.data_to_time has no usable index and scans every
                 -- observation (8 s at 110M rows).
                 CROSS JOIN LATERAL (
                     SELECT o.value, o.observationvalidity_id, o.observationverification_id
                     FROM observations o
                     WHERE o.sampling_point_id = sp.id
-                      AND o.from_time <= sp.to_time
-                      AND o.to_time    = sp.to_time
+                      AND o.from_time <= sp.data_to_time
+                      AND o.to_time    = sp.data_to_time
                     ORDER BY o.from_time DESC
                     LIMIT 1
                 ) o
@@ -71,7 +71,7 @@ def latest():
                     SELECT o1.to_time
                     FROM observations o1
                     WHERE o1.sampling_point_id = sp.id
-                      AND o1.from_time >= sp.from_time
+                      AND o1.from_time >= sp.data_from_time
                     ORDER BY o1.from_time, o1.to_time
                     LIMIT 1
                 ) f
@@ -94,19 +94,24 @@ def latest():
                 ) pr ON pr.sampling_point_id = sp.id
                 LEFT JOIN eea_measurementequipments me ON me.id = pr.equipment_id
                 
+                -- The index is only given for a valid value (validity > 0). An invalid
+                -- reading (-1, -99) would otherwise colour the series, and through the
+                -- worst-pollutant rule the whole station, from data that was rejected.
                 LEFT JOIN public.aqi AS a_local
-                    ON a_local.pollutant_id    = sp.pollutant_id
+                    ON o.observationvalidity_id > 0
+                  AND a_local.pollutant_id    = sp.pollutant_id
                   AND a_local.timestep         = sp.time_resolution_id
                   AND a_local.calculation_type = 'LOCAL'
                   AND a_local.range @> ROUND(NULLIF(o.value, 'NaN')::numeric)
                 
                 LEFT JOIN public.aqi AS a_eea
-                    ON a_eea.pollutant_id      = sp.pollutant_id
+                    ON o.observationvalidity_id > 0
+                  AND a_eea.pollutant_id      = sp.pollutant_id
                   AND a_eea.timestep           = sp.time_resolution_id
                   AND a_eea.calculation_type   = 'EEA'
                   AND a_eea.range @> ROUND(NULLIF(o.value, 'NaN')::numeric)
             ORDER BY
-                sp.to_time DESC,
+                sp.data_to_time DESC,
                 station,
                 pollutant,
                 timestep;

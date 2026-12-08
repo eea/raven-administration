@@ -217,7 +217,7 @@ with conn.cursor() as curs:
                 COALESCE(NULLIF(p.notation, ''), p.label) as pollutant,
                 c.notation as concentration,
                 COALESCE(NULLIF(t.notation, ''), t.label) as timestep,
-                to_char(sp.to_time,'yyyy-mm-dd HH24:mi') as totime
+                to_char(sp.data_to_time,'yyyy-mm-dd HH24:mi') as totime
           FROM sampling_points sp
           JOIN stations s ON sp.station_id = s.id
           -- LEFT: nullable measurement config since migration 012, as in
@@ -226,8 +226,8 @@ with conn.cursor() as curs:
           LEFT JOIN eea_pollutants p ON sp.pollutant_id = p.id
           LEFT JOIN eea_concentrations c ON sp.unit_id = c.id
           LEFT JOIN eea_times t ON sp.time_resolution_id = t.id
-          WHERE sp.to_time IS NOT NULL
-          AND sp.to_time < now() - interval '{min_interval_hours} hours'
+          WHERE sp.data_to_time IS NOT NULL
+          AND sp.data_to_time < now() - interval '{min_interval_hours} hours'
         """
         curs.execute(sql_missing)
         missing_data = curs.fetchall()

@@ -42,17 +42,18 @@ def map():
         aqi_type = 'EEA'
     with CursorFromPool() as cursor:
         with_network_sql, n_param = Q.with_networks_by_access_as_sql()
-        # Only select the AQI columns for the requested type
+        # Only select the AQI columns for the requested type. Invalid readings
+        # (validity -1/-99) get no index: they show as "No data", not as a colour.
         if aqi_type == 'LOCAL':
             aqi_level = 'COALESCE(a_local.level, 0) AS aqi'
             aqi_description = 'a_local.description AS aqi_description'
             aqi_color = 'a_local.color AS aqi_color'
-            join_aqi = "LEFT JOIN aqi AS a_local ON a_local.pollutant_id = sp.pollutant_id AND a_local.timestep = sp.time_resolution_id AND a_local.calculation_type = 'LOCAL' AND a_local.range @> ROUND(NULLIF(o.value, 'NaN')::numeric)"
+            join_aqi = "LEFT JOIN aqi AS a_local ON o.observationvalidity_id > 0 AND a_local.pollutant_id = sp.pollutant_id AND a_local.timestep = sp.time_resolution_id AND a_local.calculation_type = 'LOCAL' AND a_local.range @> ROUND(NULLIF(o.value, 'NaN')::numeric)"
         else:
             aqi_level = 'COALESCE(a_eea.level, 0) AS aqi'
             aqi_description = 'a_eea.description AS aqi_description'
             aqi_color = 'a_eea.color AS aqi_color'
-            join_aqi = "LEFT JOIN aqi AS a_eea ON a_eea.pollutant_id = sp.pollutant_id AND a_eea.timestep = sp.time_resolution_id AND a_eea.calculation_type = 'EEA' AND a_eea.range @> ROUND(NULLIF(o.value, 'NaN')::numeric)"
+            join_aqi = "LEFT JOIN aqi AS a_eea ON o.observationvalidity_id > 0 AND a_eea.pollutant_id = sp.pollutant_id AND a_eea.timestep = sp.time_resolution_id AND a_eea.calculation_type = 'EEA' AND a_eea.range @> ROUND(NULLIF(o.value, 'NaN')::numeric)"
         sql = f"""
             {with_network_sql}
             SELECT
@@ -60,8 +61,8 @@ def map():
                 s.name AS name,
                 s.longitude AS x,
                 s.latitude AS y,
-                to_char(sp.from_time, 'yyyy-mm-dd HH24:mi') AS from_time,
-                to_char(sp.to_time,   'yyyy-mm-dd HH24:mi') AS to_time,
+                to_char(sp.data_from_time, 'yyyy-mm-dd HH24:mi') AS from_time,
+                to_char(sp.data_to_time,   'yyyy-mm-dd HH24:mi') AS to_time,
                 NULLIF(o.value, 'NaN')::double precision AS value,
                 o.observationvalidity_id AS validity_id,
                 o.observationverification_id AS verification_id,
@@ -85,7 +86,7 @@ def map():
             LEFT JOIN eea_areaclassifications ac ON s.station_area_id = ac.id
             LEFT JOIN eea_spocategory sc  ON sp.sampling_point_category_id = sc.id
             {join_aqi}
-            WHERE o.to_time = sp.to_time
+            WHERE o.to_time = sp.data_to_time
         """
         cursor.execute(sql, n_param)
         values = cursor.fetchall()
@@ -133,7 +134,8 @@ def map():
     for group in grouped.values():
         group["timeseries"] = sorted(
             group["timeseries"],
-            key=lambda x: (-(x["aqi"] or 0), x["pollutant"])
+            # pollutant is NULL for a local component (no EEA term): sort it as ''.
+            key=lambda x: (-(x["aqi"] or 0), x["pollutant"] or "")
         )
         # Determine group-level AQI values, descriptions, and colors
         if group["timeseries"]:

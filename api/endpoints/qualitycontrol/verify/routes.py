@@ -85,8 +85,8 @@ def stations():
             select 
                 st.id, 
                 st.name, 
-                min(extract(year from sp.from_time))::int as from_year, 
-                max(extract(year from sp.to_time))::int as to_year,
+                min(extract(year from sp.data_from_time))::int as from_year, 
+                max(extract(year from sp.data_to_time))::int as to_year,
                 -- Lets the client narrow the station list to a favorite's series.
                 array_agg(sp.id order by sp.id) as sampling_point_ids
             from stations st, sampling_points sp, network_access n

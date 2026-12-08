@@ -33,8 +33,8 @@ def sampling_points():
                 lp.equipment,
                 lp.equipment_identifier,
                 sp.id AS sampling_point_id,
-                to_char(sp.from_time, 'YYYY-MM-DD HH24:MI') AS fromtime,
-                to_char(sp.to_time,   'YYYY-MM-DD HH24:MI') AS totime,
+                to_char(sp.data_from_time, 'YYYY-MM-DD HH24:MI') AS fromtime,
+                to_char(sp.data_to_time,   'YYYY-MM-DD HH24:MI') AS totime,
                 EXISTS (SELECT 1 FROM calculated_series cs WHERE cs.result = sp.id) AS is_calculated,
                 sp.daily_check AS is_daily_check
             FROM network_access n

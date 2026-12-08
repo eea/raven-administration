@@ -1182,8 +1182,17 @@ class Migration:
                 -- already stores as naive local time.
                 COALESCE(sp.from_time,
                          substring(sp.begin_position from 1 for 19)::timestamp) as from_time,
-                COALESCE(sp.to_time,
-                         substring(sp.end_position from 1 for 19)::timestamp) as to_time,
+                -- to_time is the active period's end (SPL_04 LocationEnd), and v3's
+                -- to_time is only its last observation: copying it would close every
+                -- running sampling point at the migration. So: v3's declared
+                -- end_position; else the last observation if it is older than last
+                -- year (the point stopped, nobody declared it); else NULL, still
+                -- active. Same rule as migration 043. The data range
+                -- (data_from_time/data_to_time) is set by the trigger as the
+                -- observations are copied.
+                COALESCE(substring(sp.end_position from 1 for 19)::timestamp,
+                         CASE WHEN sp.to_time < date_trunc('year', now()) - interval '1 year'
+                              THEN sp.to_time END) as to_time,
                 sp.pollutant,
                 sp.timestep,
                 sp.concentration,

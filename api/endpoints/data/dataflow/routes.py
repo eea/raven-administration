@@ -53,14 +53,14 @@ def list_tables():
 @dataflow_endpoint.route('/api/dataflow/csv/available_years', methods=['GET'])
 @jwt_required_with_exporting_claim()
 def get_available_years():
-    """Years for which sampling points were active."""
+    """Years for which sampling points have observations."""
     with CursorFromPool() as cursor:
         cursor.execute("""
             SELECT DISTINCT EXTRACT(YEAR FROM year_date)::integer as year
             FROM (
-                SELECT from_time as year_date FROM sampling_points WHERE from_time IS NOT NULL
+                SELECT data_from_time as year_date FROM sampling_points WHERE data_from_time IS NOT NULL
                 UNION
-                SELECT to_time as year_date FROM sampling_points WHERE to_time IS NOT NULL
+                SELECT data_to_time as year_date FROM sampling_points WHERE data_to_time IS NOT NULL
             ) years
             ORDER BY year DESC
         """)

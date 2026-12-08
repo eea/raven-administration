@@ -723,8 +723,14 @@ create table if not exists sampling_points
     logger_id                   varchar(255),
     private                     boolean default false not null,
     use_in_public_api           boolean default false not null,
+    -- Active period ("Active From/To", AQR3 SPL_03/SPL_04). Set by the user; the
+    -- observation trigger only fills an empty from_time. NULL to_time = still active.
     from_time                   timestamp,
     to_time                     timestamp,
+    -- Data range: first observation's start, last observation's end. Kept by
+    -- raven_timeserie_update_time (migration 043).
+    data_from_time              timestamp,
+    data_to_time                timestamp,
     -- Nullable since 4.502.12: NULL means no EEA vocabulary term applies, not that the
     -- value is unknown. The EEA vocabularies have nothing sub-hourly, no unit for
     -- non-concentrations, and no code for local components. See migration 012.
@@ -1832,28 +1838,23 @@ BEGIN
 END;
 $$;
 
--- Trigger: update sampling_point from_time/to_time on observation insert
+-- Trigger: keep a sampling point's data range (data_from_time/data_to_time) on
+-- observation insert. The active period (from_time/to_time) belongs to the user: only
+-- an empty from_time is filled, as the default LocationBegin. See migration 043.
 create or replace function raven_timeserie_update_time() returns trigger
     language plpgsql
 as
 $$
-DECLARE
-    fromtime timestamp without time zone;
-    totime   timestamp without time zone;
 BEGIN
-    SELECT sp.from_time, sp.to_time
-    INTO fromtime, totime
-    FROM sampling_points sp
-    WHERE id = NEW.sampling_point_id;
-
-    IF fromtime IS NULL OR NEW.from_time < fromtime THEN
-        UPDATE sampling_points SET from_time = NEW.from_time WHERE id = NEW.sampling_point_id;
-    END IF;
-
-    IF totime IS NULL OR NEW.to_time > totime THEN
-        UPDATE sampling_points SET to_time = NEW.to_time WHERE id = NEW.sampling_point_id;
-    END IF;
-
+    -- LEAST/GREATEST ignore NULL, so an empty range takes the new row's times.
+    UPDATE sampling_points sp
+       SET data_from_time = LEAST(sp.data_from_time, NEW.from_time),
+           data_to_time   = GREATEST(sp.data_to_time, NEW.to_time),
+           from_time      = COALESCE(sp.from_time, NEW.from_time)
+     WHERE sp.id = NEW.sampling_point_id
+       AND (sp.data_from_time IS NULL OR NEW.from_time < sp.data_from_time
+            OR sp.data_to_time IS NULL OR NEW.to_time > sp.data_to_time
+            OR sp.from_time IS NULL);
     RETURN NEW;
 END;
 $$;
@@ -2717,5 +2718,7 @@ values ('4.502.11', 'baseline: schema.sql embodies migrations 001-011'),
        ('4.502.41', 'baseline: schema.sql declares observations.data_changed_at, its index and '
                     'the trigger that sets it (migration 041)'),
        ('4.502.42', 'baseline: schema.sql declares settings.default_palette and '
-                    'settings.show_palette_switcher (migration 042)')
+                    'settings.show_palette_switcher (migration 042)'),
+       ('4.502.43', 'baseline: schema.sql declares sampling_points.data_from_time/data_to_time '
+                    'and the trigger that keeps them (migration 043)')
 on conflict (version) do nothing;

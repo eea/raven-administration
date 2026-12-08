@@ -16,13 +16,13 @@ def statistics_years():
         cursor.execute(f"""
         {with_network_sql}
         SELECT 
-            EXTRACT(YEAR FROM MIN(sp.from_time))::integer as min_year,
-            EXTRACT(YEAR FROM MAX(sp.to_time))::integer as max_year
+            EXTRACT(YEAR FROM MIN(sp.data_from_time))::integer as min_year,
+            EXTRACT(YEAR FROM MAX(sp.data_to_time))::integer as max_year
         FROM sampling_points sp
         JOIN stations s ON sp.station_id = s.id
         JOIN network_access n ON s.network_id = n.id
-        WHERE sp.from_time IS NOT NULL 
-        AND sp.to_time IS NOT NULL
+        WHERE sp.data_from_time IS NOT NULL 
+        AND sp.data_to_time IS NOT NULL
         """, n_param)
         result = cursor.fetchone()
 

@@ -112,7 +112,7 @@ class Q:
                       aa.timestep_seconds
                   FROM
                  (
-                  SELECT sp.id as sp, sp.id as value, s.name, {pollutant} as pollutant,  sp.from_time as fromtime, sp.to_time as totime, {timestep} as timestep, t.timestep as timestep_seconds, {unit} as unit, {comment} as comment
+                  SELECT sp.id as sp, sp.id as value, s.name, {pollutant} as pollutant,  sp.data_from_time as fromtime, sp.data_to_time as totime, {timestep} as timestep, t.timestep as timestep_seconds, {unit} as unit, {comment} as comment
                     FROM network_access n
                     JOIN stations s ON n.id = s.network_id
                     JOIN sampling_points sp ON s.id = sp.station_id
@@ -122,9 +122,9 @@ class Q:
                     LEFT JOIN eea_concentrations u ON sp.unit_id = u.id
                     {smeta.joins('sp')}
                     WHERE 1=1
-                        and sp.from_time is not null
-                        and sp.to_time is not null
-                    GROUP by s.name, sp.id, sp.pollutant_id, sp.from_time,  sp.to_time, t.timestep, {pollutant}, {timestep}, {unit}, {comment}
+                        and sp.data_from_time is not null
+                        and sp.data_to_time is not null
+                    GROUP by s.name, sp.id, sp.pollutant_id, sp.data_from_time,  sp.data_to_time, t.timestep, {pollutant}, {timestep}, {unit}, {comment}
                 ) aa
                 order by LOWER(aa.name), aa.pollutant, aa.timestep
             """, n_param)
@@ -147,7 +147,7 @@ class Q:
                   FROM
                 (
                   SELECT sp.id as sp, sp.id as value, s.name, {pollutant} as pollutant,
-                         sp.from_time as fromtime, sp.to_time as totime, {timestep} as timestep, {unit} as unit,
+                         sp.data_from_time as fromtime, sp.data_to_time as totime, {timestep} as timestep, {unit} as unit,
                          lp.equipment, lp.equipment_identifier
                     FROM network_access n
                     JOIN stations s ON n.id = s.network_id
@@ -166,10 +166,10 @@ class Q:
                         ORDER BY pr.sampling_point_id, pr.process_activity_begin DESC
                     ) lp ON lp.sampling_point_id = sp.id
                     {smeta.joins('sp')}
-                    WHERE sp.from_time is not null
-                      AND sp.to_time is not null
+                    WHERE sp.data_from_time is not null
+                      AND sp.data_to_time is not null
                     GROUP by s.name, sp.id, sp.pollutant_id,
-                             sp.from_time, sp.to_time, {pollutant}, {timestep}, {unit}, lp.equipment, lp.equipment_identifier
+                             sp.data_from_time, sp.data_to_time, {pollutant}, {timestep}, {unit}, lp.equipment, lp.equipment_identifier
                 ) aa
                 order by LOWER(aa.name), LOWER(aa.pollutant), LOWER(aa.timestep)
             """, n_param)
