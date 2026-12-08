@@ -130,6 +130,10 @@ series is drawn as a **heatmap** rather than a line: time along the x-axis, part
 - At most 200 000 bin values are drawn. For a longer period with raw scans, the heatmap
   says so; choose a shorter period or Hour/Day.
 
+![A synthetic day of 5-minute scans, Original: a nucleation event from 10:00 grows to about 50 nm; the invalid hour 20:00–21:00 is grey](assets/screenshots/pnsd_historical__heatmap_raw.png)
+
+![The same day with Aggregation Hour: hourly means per bin, the invalid hour left out](assets/screenshots/pnsd_historical__heatmap_hour.png)
+
 A PNSD sampling point appears in the list once it has data.
 
 ### Through the API

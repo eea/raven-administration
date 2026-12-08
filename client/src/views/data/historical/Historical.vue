@@ -127,18 +127,21 @@ const plotData = async () => {
 
   gridData.value = [];
 
-  const lineIds = selectedIds.value.filter((id) => !isPnsd(id));
-  plottedPnsd.value = selectedIds.value.filter(isPnsd).map((id) => {
-    const t = timeseries.value.find((s) => String(s.sampling_point_id) === String(id));
-    return { id: String(id), label: t ? [t.station, t.pollutant, t.timestep].filter(Boolean).join(" - ") : String(id) };
-  });
-
   const query = {
     from_dt: format(fromtime.value, "yyyy-MM-dd HH:00"),
     to_dt: format(totime.value, "yyyy-MM-dd HH:00"),
     meantype: meantype.value,
     coverage: coverage.value
   };
+
+  // The period first: setting plottedPnsd mounts the heatmaps, which fetch at once.
+  pnsdQuery.value = { from: query.from_dt, to: query.to_dt, aggregate: pnsdAggregate(meantype.value) };
+  pnsdReload.value++;
+  const lineIds = selectedIds.value.filter((id) => !isPnsd(id));
+  plottedPnsd.value = selectedIds.value.filter(isPnsd).map((id) => {
+    const t = timeseries.value.find((s) => String(s.sampling_point_id) === String(id));
+    return { id: String(id), label: t ? [t.station, t.pollutant, t.timestep].filter(Boolean).join(" - ") : String(id) };
+  });
 
   // The core endpoint requires at least one sampling point, so skip it when only
   // plugin series are selected.
@@ -151,8 +154,6 @@ const plotData = async () => {
   activeMeantype.value = meantype.value;
   collapsed.value = true;
 
-  pnsdQuery.value = { from: query.from_dt, to: query.to_dt, aggregate: pnsdAggregate(meantype.value) };
-  pnsdReload.value++;
   hasLineSeries.value = lineIds.length > 0 || extensionCount.value > 0;
 
   if (hasLineSeries.value) {

@@ -36,22 +36,28 @@ const rows = computed(() => result.value?.rows ?? []);
 const unit = computed(() => result.value?.meta?.unit || "particles.cm-3");
 const title = computed(() => props.label || result.value?.meta?.station || props.samplingPointId);
 
+let seq = 0; // only the newest request may set the result
 const load = async () => {
+  if (!props.from || !props.to) return;
+  const mine = ++seq;
   loading.value = true;
   error.value = "";
+  let data = null;
+  let failure = "";
   try {
-    result.value = await Service.pnsd({
+    data = await Service.pnsd({
       sampling_point_id: props.samplingPointId,
       from_dt: props.from,
       to_dt: props.to,
       aggregate: props.aggregate
     });
   } catch (e) {
-    error.value = e?.message || "Could not load PNSD data";
-    result.value = null;
-  } finally {
-    loading.value = false;
+    failure = e?.message || "Could not load PNSD data";
   }
+  if (mine !== seq) return;
+  result.value = data;
+  error.value = failure;
+  loading.value = false;
   await nextTick();
   draw();
 };
