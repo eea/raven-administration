@@ -14,6 +14,7 @@ import { datetimeCellRenderer, granularityFromHistoricalRow } from "../../../hel
 import Eventy from "../../../helpers/eventy";
 import useHistoricalExtension from "../../../composables/useHistoricalExtension";
 import WindRose from "./WindRose.vue";
+import PnsdHeatmap from "./PnsdHeatmap.vue";
 import { listSeries, isDirection } from "./windrose";
 import IconModify from "~icons/material-symbols/tune";
 import IconReplot from "~icons/material-symbols/bar-chart";
@@ -63,6 +64,21 @@ const nothingSelected = computed(() => selectedIds.value.length === 0 && extensi
 const showWindRose = ref(false);
 const hasWindDirection = computed(() => listSeries(gridData.value).some(isDirection));
 
+// Particle number size distribution (pollutant 6004) has one value per size bin per
+// scan, stored apart from the ordinary series (observations_pnsd), so it is not a line:
+// each selected PNSD series gets its own heatmap (PnsdHeatmap.vue) instead.
+const PNSD_POLLUTANT_ID = 6004;
+const pnsdIdSet = computed(() => new Set(timeseries.value.filter((t) => t.pollutant_id === PNSD_POLLUTANT_ID).map((t) => String(t.sampling_point_id))));
+const isPnsd = (id) => pnsdIdSet.value.has(String(id));
+const plottedPnsd = ref([]); // [{ id, label }], fixed at Plot time
+const pnsdQuery = ref({ from: "", to: "", aggregate: "raw" });
+const pnsdReload = ref(0);
+// The heatmap averages per bin over whole periods; moving means and AOT40 are not
+// meaningful for a spectrum, so those fall back to Day.
+const PNSD_AGGREGATE = { 1000: "raw", 0: "raw", 1: "hour", 2: "day", 7: "month", 4: "month", 8: "month", 11: "month", 12: "month", 999: "month" };
+const pnsdAggregate = (m) => PNSD_AGGREGATE[m] ?? "day";
+const hasLineSeries = ref(true);
+
 var chart;
 
 onMounted(async () => {
@@ -111,6 +127,12 @@ const plotData = async () => {
 
   gridData.value = [];
 
+  const lineIds = selectedIds.value.filter((id) => !isPnsd(id));
+  plottedPnsd.value = selectedIds.value.filter(isPnsd).map((id) => {
+    const t = timeseries.value.find((s) => String(s.sampling_point_id) === String(id));
+    return { id: String(id), label: t ? [t.station, t.pollutant, t.timestep].filter(Boolean).join(" - ") : String(id) };
+  });
+
   const query = {
     from_dt: format(fromtime.value, "yyyy-MM-dd HH:00"),
     to_dt: format(totime.value, "yyyy-MM-dd HH:00"),
@@ -121,7 +143,7 @@ const plotData = async () => {
   // The core endpoint requires at least one sampling point, so skip it when only
   // plugin series are selected.
   const [coreRows, extension] = await Promise.all([
-    selectedIds.value.length > 0 ? Service.get({ sampling_point_ids: selectedIds.value, ...query }) : [],
+    lineIds.length > 0 ? Service.get({ sampling_point_ids: lineIds, ...query }) : [],
     fetchExtensionSeries(query)
   ]);
   gridData.value = [...coreRows, ...extension.rows];
@@ -129,12 +151,20 @@ const plotData = async () => {
   activeMeantype.value = meantype.value;
   collapsed.value = true;
 
-  var axes = getAxes(gridData.value);
-  let config = Plot.config(axes, beginAtZero.value, plotType.value);
-  chart = new Chart("chart", config);
+  pnsdQuery.value = { from: query.from_dt, to: query.to_dt, aggregate: pnsdAggregate(meantype.value) };
+  pnsdReload.value++;
+  hasLineSeries.value = lineIds.length > 0 || extensionCount.value > 0;
 
-  chart.data = formatValues(gridData.value, axes);
-  chart.update();
+  if (hasLineSeries.value) {
+    var axes = getAxes(gridData.value);
+    let config = Plot.config(axes, beginAtZero.value, plotType.value);
+    chart = new Chart("chart", config);
+
+    chart.data = formatValues(gridData.value, axes);
+    chart.update();
+  } else {
+    legendItems.value = [];
+  }
 
   if (extension.errors.length > 0) Eventy.showHideMessage(extension.errors.join(" | "), "error", 8000);
   else Eventy.hideMessage();
@@ -478,7 +508,7 @@ const pivotData = computed(() => {
     </Container>
     </Transition>
 
-    <Container v-show="showPlot" class="mt-4 p-4! w-full h-96">
+    <Container v-show="showPlot && hasLineSeries" class="mt-4 p-4! w-full h-96">
       <div class="flex justify-between mb-2 gap-4">
         <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
           <div v-for="(item, i) in legendItems" :key="item.label" class="flex items-center gap-1.5 cursor-pointer select-none" :style="{ opacity: item.hidden ? 0.35 : (hoveredLegendIndex === -1 || hoveredLegendIndex === i ? 1 : 0.35) }" @click="toggleSeries(i)" @mouseenter="onLegendHover(i)" @mouseleave="onLegendLeave">
@@ -506,12 +536,16 @@ const pivotData = computed(() => {
       </div>
     </Container>
 
+    <Container v-for="p in showPlot ? plottedPnsd : []" :key="p.id" class="mt-4 p-4!">
+      <PnsdHeatmap :sampling-point-id="p.id" :label="p.label" :from="pnsdQuery.from" :to="pnsdQuery.to" :aggregate="pnsdQuery.aggregate" :reload="pnsdReload" />
+    </Container>
+
     <Container v-if="showPlot && showWindRose && hasWindDirection" class="mt-4 p-4!">
       <WindRose :rows="gridData" :meantype="activeMeantype" />
     </Container>
 
     <!-- Straight on the page background (no card) to save margins; tall enough for ~10 rows. -->
-    <div v-show="showPlot" class="flex-1 mt-4 flex flex-col min-h-[440px]">
+    <div v-show="showPlot && hasLineSeries" class="flex-1 mt-4 flex flex-col min-h-[440px]">
       <div class="flex justify-end mb-2">
         <div class="flex items-center gap-1.5 cursor-pointer select-none text-sm font-bold" @click="pivotView = !pivotView" :title="pivotView ? 'Switch to row view' : 'Switch to pivot view'">
           <component :is="pivotView ? IconList : IconPivot" class="text-base text-nord10" />

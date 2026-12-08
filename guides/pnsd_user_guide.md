@@ -107,19 +107,44 @@ The whole file is **rejected**, and nothing is written, when:
 - a time carries a different UTC offset than Raven's timezone;
 - any bin in the file's period is already **verified**. Verified data is not overwritten.
 
-## 5. Read PNSD data back
+## 5. Plot and read PNSD data
+
+### In Historical data
+
+Select a PNSD sampling point on **Data → Historical data** and press **Plot data**. A PNSD
+series is drawn as a **heatmap** rather than a line: time along the x-axis, particle size
+(nm, log scale) up the y-axis, and the concentration in each bin as colour.
+
+- The colour scale is logarithmic and runs from the 2nd to the 98th percentile of the
+  plotted values, so a few spikes do not wash out the rest. The colour bar on the right
+  gives the values.
+- Hover over a cell to see its time, size bin and value.
+- **Aggregation** chooses what each cell is:
+  - *Raw* and *Original*: every stored scan. Invalid scans (validity below 1) are grey.
+  - *Hour*, *Day*, *Month*: the mean of each bin over the valid scans of that period. The
+    tooltip says how many scans the mean is based on. The seasonal and yearly choices
+    also show monthly means. Moving means and AOT40 are not meaningful for a spectrum,
+    so they show daily means.
+- Each selected PNSD series gets its own heatmap. Ordinary series selected at the same
+  time are still drawn as lines above them.
+- At most 200 000 bin values are drawn. For a longer period with raw scans, the heatmap
+  says so; choose a shorter period or Hour/Day.
+
+A PNSD sampling point appears in the list once it has data.
+
+### Through the API
 
 ```bash
-curl -X POST https://<raven>/api/data/pnsd \
-     -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
-     -d '{"sampling_point_id": "SPO_MT00010_6004_1", "from_dt": "2025-03-01", "to_dt": "2025-03-02"}'
+curl -X POST https://<raven>/api/data/pnsd      -H "Authorization: Bearer <token>" -H "Content-Type: application/json"      -d '{"sampling_point_id": "SPO_MT00010_6004_1", "from_dt": "2025-03-01", "to_dt": "2025-03-02", "aggregate": "hour"}'
 ```
 
-The reply returns the bins in the same long format, ordered by time and bin. It is capped
-at 200 000 rows. When `truncated` is `true`, ask for a shorter period.
+`aggregate` is `raw` (the default), `hour`, `day` or `month`, as in the heatmap. The
+reply has the bins in long format (`from_time`, `to_time`, `lower_range`, `upper_range`,
+`value`, `validity`, `verification`, the ambient conditions, and `n`, the number of scans
+behind a mean), ordered by time and bin. Times are `YYYY-MM-DD HH:MM:SS` in Raven's
+timezone. When `truncated` is `true`, ask for a shorter period or a coarser aggregate.
 
-PNSD does not show on the Historical data, Latest data or Quality control pages yet.
-Validation and verification of PNSD, and a time × size heatmap, are planned.
+PNSD does not show on the Latest data or Quality control pages yet.
 
 ## 6. Report: AQR3 OMP
 
@@ -149,7 +174,7 @@ A record is withdrawn by reporting it again with Validity `-1`, as for OMR.
 
 ## 7. Limits today
 
-- Import and read are API only, without a page in Raven.
-- PNSD has no validation or verification screens, and no plot.
+- Import is API only, without a page in Raven.
+- PNSD has no validation or verification screens; flags are set in the imported file.
 - EEA has not yet published quality-control rules for OMP; the guide says they are
   "to be established".

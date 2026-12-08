@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+- **PNSD heatmap in Historical data.** A PNSD sampling point (pollutant 6004) is drawn as
+  a heatmap: time × particle size (log), concentration as colour (log, 2nd–98th
+  percentile), with a tooltip per cell. Raw shows every scan with invalid ones grey;
+  Hour/Day/Month show the mean of each bin over the valid scans.
+- `POST /api/data/pnsd` takes an optional `aggregate` (`raw`, `hour`, `day`, `month`),
+  returns times as `YYYY-MM-DD HH:MM:SS` instead of RFC 1123 text, and includes the
+  sampling point's station and unit.
+- The Historical data series list includes `pollutant_id`.
+
 ## [4.502.44.1] - 2026-12-08
 
 - **Ultrafine particles (AAQD 2024/2881)**

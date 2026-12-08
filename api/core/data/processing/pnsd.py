@@ -209,3 +209,73 @@ def upsert(cursor, df: pd.DataFrame) -> int:
     cursor.execute('DROP TABLE pnsd_source')
     printcol(f'- PNSD upsert of {written} bins took {time.perf_counter() - bench} seconds')
     return written
+
+
+# ---------------------------------------------------------------------------
+# Reading, for the Historical data heatmap and POST /api/data/pnsd
+# ---------------------------------------------------------------------------
+
+# Averaging a spectrum keeps the bins: one mean per bin per period, over the valid
+# scans only (validity >= 1, as the statistics do). 'raw' returns the stored scans,
+# with their flags, so invalid ones can be shown as such.
+AGGREGATES = {'raw': None, 'hour': '1 hour', 'day': '1 day', 'month': '1 month'}
+READ_LIMIT = 200000
+
+
+def read(cursor, sampling_point_id, from_dt, to_dt, aggregate='raw', limit=READ_LIMIT):
+    """The bins of one PNSD sampling point in [from_dt, to_dt), in long format.
+
+    Returns {'aggregate', 'truncated', 'rows', 'meta'}. Times are 'YYYY-MM-DD HH24:MI:SS'
+    strings in Raven's timezone, as stored (jsonify would turn datetimes into RFC 1123
+    text). `n` is the number of valid scans behind an averaged value (1 for raw).
+    """
+    if aggregate not in AGGREGATES:
+        raise PnsdImportError(f"aggregate must be one of {', '.join(AGGREGATES)}")
+    params = {'id': sampling_point_id, 'from_dt': from_dt, 'to_dt': to_dt, 'limit': limit + 1}
+    fmt = "'YYYY-MM-DD HH24:MI:SS'"
+    if AGGREGATES[aggregate] is None:
+        sql = f"""
+            SELECT to_char(from_time, {fmt}) AS from_time, to_char(to_time, {fmt}) AS to_time,
+                   lower_range, upper_range, value::float AS value,
+                   observationvalidity_id AS validity, observationverification_id AS verification,
+                   temperature::float AS temperature, relative_humidity::float AS relative_humidity,
+                   pressure::float AS pressure, 1 AS n
+              FROM observations_pnsd
+             WHERE sampling_point_id = %(id)s
+               AND from_time >= %(from_dt)s AND from_time < %(to_dt)s
+             ORDER BY from_time, lower_range
+             LIMIT %(limit)s"""
+    else:
+        unit = aggregate                       # date_trunc field: hour, day, month
+        params['step'] = AGGREGATES[aggregate]
+        sql = f"""
+            SELECT to_char(p, {fmt}) AS from_time,
+                   to_char(p + %(step)s::interval, {fmt}) AS to_time,
+                   lower_range, max(upper_range) AS upper_range, avg(value)::float AS value,
+                   1 AS validity, min(observationverification_id) AS verification,
+                   avg(temperature)::float AS temperature,
+                   avg(relative_humidity)::float AS relative_humidity,
+                   avg(pressure)::float AS pressure, count(*) AS n
+              FROM (SELECT date_trunc('{unit}', from_time) AS p, * FROM observations_pnsd
+                     WHERE sampling_point_id = %(id)s
+                       AND from_time >= %(from_dt)s AND from_time < %(to_dt)s
+                       AND observationvalidity_id >= 1) o
+             GROUP BY p, lower_range
+             ORDER BY p, lower_range
+             LIMIT %(limit)s"""
+    cursor.execute(sql, params)
+    rows = cursor.fetchall()
+
+    cursor.execute("""
+        SELECT sp.id AS sampling_point_id, s.name AS station,
+               COALESCE(NULLIF(u.notation, ''), u.id) AS unit,
+               COALESCE(NULLIF(t.notation, ''), t.id) AS timestep
+          FROM sampling_points sp
+          JOIN stations s ON s.id = sp.station_id
+          LEFT JOIN eea_concentrations u ON u.id = sp.unit_id
+          LEFT JOIN eea_times t ON t.id = sp.time_resolution_id
+         WHERE sp.id = %(id)s
+    """, {'id': sampling_point_id})
+    meta = cursor.fetchone()
+    return {'aggregate': aggregate, 'truncated': len(rows) > limit,
+            'rows': rows[:limit], 'meta': meta}

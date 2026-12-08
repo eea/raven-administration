@@ -34,31 +34,24 @@ def timeseries():
 @historical_endpoint.route('/api/data/pnsd', methods=['POST'])
 @jwt_required_with_data_claim()
 def pnsd():
-    """Particle number size distribution bins of one sampling point, in long format:
-    {from_time, to_time, lower_range, upper_range, value, validity, verification}.
+    """Particle number size distribution bins of one sampling point, in long format.
 
-    Body: {"sampling_point_id": ..., "from_dt": ..., "to_dt": ...}. Capped, because a
-    PNSD year is bins x time steps; ask for a shorter period when `truncated` is true.
+    Body: {"sampling_point_id", "from_dt", "to_dt", "aggregate"?}. aggregate is raw
+    (default), hour, day or month: the mean of each bin over the valid scans of the
+    period. Capped, because a PNSD year is bins x time steps; ask for a shorter period
+    or a coarser aggregate when `truncated` is true. See core/data/processing/pnsd.py.
     """
+    from core.data.processing import pnsd as pnsd_data
     body = request.json or {}
     sampling_point_id = body.get('sampling_point_id')
     if not sampling_point_id or not body.get('from_dt') or not body.get('to_dt'):
         raise BadRequest('sampling_point_id, from_dt and to_dt are required')
     if Q.has_no_access(sampling_point_id):
         raise BadRequest('Access denied for sampling point')
-    limit = 200000
-    with CursorFromPool() as cursor:
-        cursor.execute("""
-            SELECT from_time, to_time, lower_range, upper_range, value,
-                   observationvalidity_id AS validity, observationverification_id AS verification,
-                   temperature, relative_humidity, pressure
-              FROM observations_pnsd
-             WHERE sampling_point_id = %(id)s
-               AND from_time >= %(from_dt)s AND from_time < %(to_dt)s
-             ORDER BY from_time, lower_range
-             LIMIT %(limit)s
-        """, {'id': sampling_point_id, 'from_dt': body['from_dt'], 'to_dt': body['to_dt'],
-              'limit': limit + 1})
-        rows = cursor.fetchall()
-    return jsonify({'sampling_point_id': sampling_point_id, 'truncated': len(rows) > limit,
-                    'rows': rows[:limit]})
+    try:
+        with CursorFromPool() as cursor:
+            result = pnsd_data.read(cursor, sampling_point_id, body['from_dt'], body['to_dt'],
+                                    body.get('aggregate') or 'raw')
+    except pnsd_data.PnsdImportError as e:
+        raise BadRequest(str(e))
+    return jsonify({'sampling_point_id': sampling_point_id, **result})

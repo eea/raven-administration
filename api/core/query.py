@@ -143,10 +143,10 @@ class Q:
                 SELECT aa.name as station, aa.pollutant, aa.timestep, aa.unit, aa.value as sampling_point_id,
                       to_char(aa.fromtime, 'YYYY-MM-DD"T"HH24:MI:SS') as fromtime,
                       to_char(aa.totime, 'YYYY-MM-DD"T"HH24:MI:SS') as totime,
-                      aa.equipment, aa.equipment_identifier
+                      aa.equipment, aa.equipment_identifier, aa.pollutant_id
                   FROM
                 (
-                  SELECT sp.id as sp, sp.id as value, s.name, {pollutant} as pollutant,
+                  SELECT sp.id as sp, sp.id as value, s.name, {pollutant} as pollutant, sp.pollutant_id,
                          sp.data_from_time as fromtime, sp.data_to_time as totime, {timestep} as timestep, {unit} as unit,
                          lp.equipment, lp.equipment_identifier
                     FROM network_access n

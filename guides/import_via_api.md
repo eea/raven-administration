@@ -154,8 +154,9 @@ sampling_point_id,from_time,to_time,lower_range,value,upper_range,validity,verif
 - The file is rejected whole when a sampling point is unknown or is not a PNSD series, a bin appears twice in one scan, `upper_range` is not above `lower_range`, the timezone differs from Raven's, or any bin in the file's period is verified.
 - The inversion method (OMP_17) is set once on the sampling point, in **PNSD Inversion** on Management → Sampling Points.
 
-`POST /api/data/pnsd` with `{"sampling_point_id", "from_dt", "to_dt"}` returns the
-stored bins in the same long format.
+`POST /api/data/pnsd` with `{"sampling_point_id", "from_dt", "to_dt", "aggregate"}` returns the
+stored bins in the same long format. `aggregate` is optional: `raw` (default), `hour`, `day` or
+`month`, the mean of each bin over the valid scans. See [the PNSD guide](pnsd_user_guide.md).
 
 ## Reportnet3 reporting export
 
