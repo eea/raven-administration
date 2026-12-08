@@ -10,7 +10,8 @@ import { useRouter } from "vue-router";
 // Each line links to the Management page where it is fixed, opened on the row (Manager
 // reads ?focus=). The target follows from the reason:
 //   not_linked                         the sampling point; the fix is a new Assessment data link
-//   duplicate_key, pollutant_mismatch  the Assessment data link(s) that disagree
+//   duplicate_key, pollutant_mismatch, attainment_clash
+//                                      the Assessment data link(s) that disagree
 //   incomplete_regime, malformed_regime_id  the regime
 
 defineProps({ summary: { type: Object, required: true } });

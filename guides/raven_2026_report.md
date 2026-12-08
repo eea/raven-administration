@@ -7,7 +7,7 @@ when it was done.
 ## Summary
 
 - **RAVEN 4 was built this year.** It reports to Reportnet 3 under AQR3 v5.02 and replaces
-  RAVEN 3's XML dataflows. All 17 AQR3 tables are exported, plus the up-to-date data (UTD)
+  RAVEN 3's XML dataflows. All 18 AQR3 tables are exported, plus the up-to-date data (UTD)
   endpoint.
 - **Scale:** 325 commits on the RAVEN 4 branch, about 65,000 lines added and 24,000
   removed. The database went from the first v4 structure to schema version **4.502.42**

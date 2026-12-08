@@ -7,9 +7,9 @@ the way the CSV writer does and reports values that are too long, so they can be
 fixed before the submission rather than after Reportnet QC.
 
 MAX_LENGTH holds every varchar(n) attribute of the tables in AQR3_TABLES, from the
-`Attributes` sheet of the AQR3 v5.02 reporting guide (R3_v502_AQ_Reporting_guide,
-the eea-raven tests/fixtures/aqr3_v502_attributes.json extract). A unit test there
-keeps the two in step.
+online AQR3 v5.02 reporting guide (eeadata.github.io, authoritative since 2026-12;
+the eea-raven tests/fixtures/aqr3_v502_attributes.json extract, made by
+tests/scripts/extract_aqr3_online.py). A unit test there keeps the two in step.
 """
 from core.database import CursorFromPool, NamedCursorFromPool
 from core.reporting.aqr3.spec import AQR3_TABLES, _reportable_sampling_point
@@ -20,11 +20,11 @@ MAX_LENGTH = {
         'CountryCode': 2,
         'AuthorityInstanceId': 50,
         'AuthorityRole': 50,
-        'Email': 50,
+        'Email': 150,
         'AuthorityInstance': 20,
-        'AuthorityName': 150,
-        'AuthorityURL': 150,
-        'AuthorityAddress': 150,
+        'AuthorityName': 250,
+        'AuthorityURL': 250,
+        'AuthorityAddress': 500,
         'PersonName': 150,
         'AuthorityStatus': 10,
     },
@@ -36,37 +36,37 @@ MAX_LENGTH = {
         'NetworkOrganisationalLevel': 20,
         'Timezone': 20,
         'StationNationalCode': 50,
-        'StationName': 50,
+        'StationName': 100,
         'NetworkDocumentId': 150,
     },
     'SPO': {
         'CountryCode': 2,
-        'AssessmentMethodId': 50,
+        'AssessmentMethodId': 100,
         'SamplingPointReferenceId': 32,
         'StationEoICode': 10,
     },
     'SPL': {
         'CountryCode': 2,
-        'AssessmentMethodId': 50,
-        'StationArea': 100,
+        'AssessmentMethodId': 100,
+        'StationArea': 50,
         'SamplingPointCategory': 50,
     },
     'SPP': {
         'CountryCode': 2,
         'ProcessId': 150,
-        'AssessmentMethodId': 50,
+        'AssessmentMethodId': 100,
         'MeasurementType': 50,
         'Method': 50,
         'Equipment': 50,
         'AnalyticalTechnique': 50,
-        'EquivalenceDemonstrated': 50,
+        'EquivalenceDemonstrated': 20,
         'DataQualityDocumentId': 150,
         'EquivalenceDemonstrationDocumentId': 150,
         'ProcessDocumentId': 150,
     },
     'MOE': {
         'CountryCode': 2,
-        'AssessmentMethodId': 50,
+        'AssessmentMethodId': 100,
         'DataAggregationProcessId': 50,
         'AssessmentMethodName': 150,
         'ResultEncoding': 10,
@@ -76,30 +76,30 @@ MAX_LENGTH = {
     },
     'OMR': {
         'CountryCode': 2,
-        'AssessmentMethodId': 50,
-        'Unit': 10,
+        'AssessmentMethodId': 100,
+        'Unit': 20,
         'TimeResolution': 10,
     },
     'MRI': {
         'CountryCode': 2,
-        'AssessmentMethodId': 50,
+        'AssessmentMethodId': 100,
         'DataAggregationProcessId': 50,
-        'Unit': 10,
+        'Unit': 20,
     },
     'MRE': {
         'CountryCode': 2,
-        'AssessmentMethodId': 50,
+        'AssessmentMethodId': 100,
         'DataAggregationProcessId': 50,
-        'Unit': 10,
-        'GeoTiffAttachment': 100,
+        'Unit': 20,
+        'GeoTiffAttachment': 250,
     },
     'ZGE': {
         'CountryCode': 2,
-        'ZoneId': 20,
+        'ZoneId': 50,
     },
     'ARZ': {
         'CountryCode': 2,
-        'AssessmentRegimeId': 50,
+        'AssessmentRegimeId': 100,
         'ZoneId': 50,
         'ZoneNationalCode': 50,
         'ZoneCategory': 20,
@@ -113,45 +113,52 @@ MAX_LENGTH = {
     },
     'CAM': {
         'CountryCode': 2,
-        'AssessmentRegimeId': 50,
+        'AssessmentRegimeId': 100,
         'DataAggregationProcessId': 50,
-        'AssessmentMethodId': 50,
+        'AssessmentMethodId': 100,
         'AssessmentType': 50,
-        'IsExceedance': 5,
-        'AttainmentId': 50,
-        'SRSId': 50,
-        'PreliminaryReason': 50,
+        'AttainmentId': 100,
+        'SRSId': 100,
+        'PreliminaryReason': 5,
     },
     'SRS': {
         'CountryCode': 2,
-        'SRSId': 50,
-        'SRSApplicationId': 50,
-        'SRSApplication': 50,
+        'SRSId': 100,
+        'SRSApplicationId': 100,
+        'SRSApplication': 10,
         'ResultEncoding': 10,
-        'RepresentativenessAssessmentMethodId': 50,
+        'RepresentativenessAssessmentMethodId': 100,
     },
     'SRI': {
         'CountryCode': 2,
-        'SRSApplicationId': 50,
+        'SRSApplicationId': 100,
     },
     'SRE': {
         'CountryCode': 2,
-        'SRSApplicationId': 50,
-        'GeoTiffAttachment': 100,
+        'SRSApplicationId': 100,
+        'GeoTiffAttachment': 250,
     },
     'ADJ': {
         'CountryCode': 2,
-        'AttainmentId': 50,
-        'AdjustmentSource': 50,
-        'AdjustmentAssessmentMethodId': 10,
+        'AttainmentId': 100,
+        'AdjustmentSource': 5,
+        'AdjustmentAssessmentMethodId': 100,
+        'AdjustmentDocumentId': 150,
     },
     'DOC': {
         'CountryCode': 2,
         'DataTable': 50,
         'DocumentType': 50,
-        'DocumentId': 500,
+        'DocumentId': 150,
         'DocumentAttachment': 100,
-        'DocumentOriginalURL': 100,
+        'DocumentOriginalURL': 250,
+    },
+    'OMP': {
+        'CountryCode': 2,
+        'AssessmentMethodId': 100,
+        'Unit': 20,
+        'TimeResolution': 10,
+        'Inversion': 20,
     },
 }
 
@@ -165,19 +172,18 @@ MAX_LENGTH = {
 CODELIST_COLUMNS = {
     'AUT': {'AuthorityRole', 'AuthorityInstance', 'AuthorityStatus'},
     'STA': {'NetworkOrganisationalLevel', 'Timezone'},
-    'SPL': {'StationArea'},
-    'SPP': {'MeasurementType', 'Method', 'Equipment', 'AnalyticalTechnique',
-            'EquivalenceDemonstrated'},
+    'SPL': {'StationArea', 'SamplingPointCategory'},
+    'SPP': {'MeasurementType', 'Method', 'Equipment', 'AnalyticalTechnique', 'EquivalenceDemonstrated'},
     'MOE': {'DataAggregationProcessId', 'ResultEncoding', 'MethodApplication'},
     'OMR': {'Unit', 'TimeResolution'},
     'MRI': {'DataAggregationProcessId', 'Unit'},
     'MRE': {'DataAggregationProcessId', 'Unit'},
-    'ARZ': {'ZoneCategory', 'ZoneType', 'ProtectionTarget', 'ObjectiveType',
-            'ReportingMetric', 'AssessmentThresholdExceedance'},
+    'ARZ': {'ZoneCategory', 'ZoneType', 'ProtectionTarget', 'ObjectiveType', 'ReportingMetric', 'AssessmentThresholdExceedance'},
     'CAM': {'DataAggregationProcessId', 'AssessmentType', 'PreliminaryReason'},
     'SRS': {'SRSApplication', 'ResultEncoding'},
     'ADJ': {'AdjustmentSource'},
     'DOC': {'DataTable', 'DocumentType'},
+    'OMP': {'Unit', 'TimeResolution', 'Inversion'},
 }
 
 # The column that names the offending row in a finding: the table's identifier.
@@ -185,14 +191,16 @@ KEY_COLUMN = {
     'AUT': 'AuthorityInstanceId', 'STA': 'StationEoICode', 'SPO': 'AssessmentMethodId',
     'SPL': 'AssessmentMethodId', 'SPP': 'ProcessId', 'MOE': 'AssessmentMethodId',
     'OMR': 'AssessmentMethodId', 'MRI': 'AssessmentMethodId', 'MRE': 'AssessmentMethodId',
-    'ZGE': 'ZoneId', 'ARZ': 'AssessmentRegimeId', 'CAM': 'AssessmentRegimeId',
+    'ZGE': 'ZoneId', 'ARZ': 'AssessmentRegimeId', 'CAM': 'AttainmentId',
     'SRS': 'SRSId', 'SRI': 'SRSApplicationId', 'SRE': 'SRSApplicationId',
-    'ADJ': 'AttainmentId', 'DOC': 'DocumentId',
+    'ADJ': 'AttainmentId', 'DOC': 'DocumentId', 'OMP': 'AssessmentMethodId',
 }
 
 # A year of OMR is millions of rows, but every text column it has comes from the
 # sampling point: AssessmentMethodId, Unit and TimeResolution. So OMR is checked
 # per exported sampling point instead of per measurement.
+# OMP likewise (a PNSD year is bins x time steps), with Inversion added; it is
+# limited to the sampling points that hold PNSD values.
 _OMR_TEXT_SQL = f"""
     SELECT DISTINCT sp.id AS "AssessmentMethodId", c.notation AS "Unit",
            t.notation AS "TimeResolution"
@@ -202,6 +210,21 @@ _OMR_TEXT_SQL = f"""
       JOIN eea_times t          ON t.id = sp.time_resolution_id
      WHERE {_reportable_sampling_point('sp', 'st')}
 """
+
+_OMP_TEXT_SQL = f"""
+    SELECT DISTINCT sp.id AS "AssessmentMethodId", c.notation AS "Unit",
+           t.notation AS "TimeResolution", inv.notation AS "Inversion"
+      FROM sampling_points sp
+      JOIN stations st          ON st.id = sp.station_id
+      JOIN eea_concentrations c ON c.id = sp.unit_id
+      JOIN eea_times t          ON t.id = sp.time_resolution_id
+      LEFT JOIN eea_pnsdinversion inv ON inv.id = sp.pnsd_inversion_id
+     WHERE {_reportable_sampling_point('sp', 'st')}
+       AND EXISTS (SELECT 1 FROM observations_pnsd o WHERE o.sampling_point_id = sp.id)
+"""
+
+# Checked per sampling point by the SQL above rather than by rendering the table.
+PER_SAMPLING_POINT = {'OMR': _OMR_TEXT_SQL, 'OMP': _OMP_TEXT_SQL}
 
 LIMIT = 50
 
@@ -225,12 +248,13 @@ def check_widths(ctx):
         return len(findings) > LIMIT
 
     with CursorFromPool() as cursor:
-        cursor.execute(_OMR_TEXT_SQL)
-        if measure('OMR', cursor.fetchall()):
-            return findings[:LIMIT], True
+        for code, sql in PER_SAMPLING_POINT.items():
+            cursor.execute(sql)
+            if measure(code, cursor.fetchall()):
+                return findings[:LIMIT], True
 
     for code, spec in AQR3_TABLES.items():
-        if code == 'OMR' or (spec.year_dependent and ctx.year is None):
+        if code in PER_SAMPLING_POINT or (spec.year_dependent and ctx.year is None):
             continue
         with NamedCursorFromPool(f'aqr3_widths_{code.lower()}', itersize=BATCH_ROWS) as cursor:
             for batch in iter_rendered_batches(spec, ctx, cursor):

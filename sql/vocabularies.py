@@ -226,6 +226,12 @@ AGGREGATION_PROCESS_FALLBACK = _rows(
     ('AOT40', 'AOT40', 'AOT40'),
 )
 
+# OMP_17. As EEA publishes aq/PNSDinversion (2026-09-15): one concept, `none`.
+# Migration 044 seeds the same row.
+PNSD_INVERSION_FALLBACK = _rows(
+    ('none', 'none', 'none'),
+)
+
 # CountryCode, the first column of every AQR3 table. Needed offline because
 # settings.country_code_id has a FK to this table — with it empty you cannot set
 # the reporting country at all, which blocks the whole export.
@@ -287,10 +293,15 @@ VOCABULARIES = (
                              'offline because settings.country_code_id has a FK here'),
 
     # -- Authority (AUT) ----------------------------------------------------
+    # The online guide names aq/authorityrole; aq/authorityobject (HTTP 500 for as long
+    # as Raven has asked) stays as the second attempt so nothing changes until the new
+    # one is reachable. Neither has been seen to resolve yet, so the fallback is what
+    # databases hold today.
     Vocabulary('eea_authorityobject', 'aq/authorityobject', aqr3='AUT_03 AuthorityRole',
+               prefer=('aq/authorityrole',),
                fallback=AUTHORITY_ROLE_FALLBACK,
-               fallback_note='vocabulary returns HTTP 500; values inferred from the guide '
-                             'description only - confirm with EEA'),
+               fallback_note='neither aq/authorityrole nor aq/authorityobject has resolved; '
+                             'values inferred from the guide description only - confirm with EEA'),
     # uri_suffix, not the default notation: this vocabulary's skos:notation is a
     # cross-reference to the AQR3 attribute that carries the id, not a code for the
     # concept -- AUTH_01 for nuts0, STA_03 for AirQualityNetwork, and ARZ_05 for
@@ -332,8 +343,17 @@ VOCABULARIES = (
 
     # -- SamplingProcess (SPP) ---------------------------------------------
     Vocabulary('eea_measurementtypes', 'aq/measurementtype', aqr3='SPP_07 MeasurementType'),
-    Vocabulary('eea_measurementmethods', 'aq/measurementmethod', aqr3='SPP_08 Method'),
-    Vocabulary('eea_measurementequipments', 'aq/measurementequipment', aqr3='SPP_09 Equipment'),
+    # The online guide moves SPP_08/09 to aq/samplingprocessmethod and
+    # aq/samplingprocessequipment. They are tried first; the old vocabularies, which every
+    # stored method_id/equipment_id came from, stay as the second attempt. The loader
+    # never prunes these tables, so a code the new vocabulary drops survives in the
+    # table and only the AQR3 codelist check can flag it -- mapping old codes to new is
+    # a data migration to write once the new vocabularies can be read (the Data
+    # Dictionary has answered 503 since 2026-12-08).
+    Vocabulary('eea_measurementmethods', 'aq/measurementmethod', aqr3='SPP_08 Method',
+               prefer=('aq/samplingprocessmethod',)),
+    Vocabulary('eea_measurementequipments', 'aq/measurementequipment', aqr3='SPP_09 Equipment',
+               prefer=('aq/samplingprocessequipment',)),
     Vocabulary('eea_analyticaltechnique', 'aq/analyticaltechnique', aqr3='SPP_10 AnalyticalTechnique'),
     Vocabulary('eea_equivalencedemonstrated', 'aq/equivalencedemonstrated',
                aqr3='SPP_11 EquivalenceDemonstrated'),
@@ -366,6 +386,12 @@ VOCABULARIES = (
                fallback=OBSERVATION_VERIFICATION_FALLBACK,
                fallback_note='documented in schema.sql on observations.observationverification_id'),
     Vocabulary('eea_times', 'aq/primaryObservation', aqr3='OMR_11 TimeResolution'),
+
+    # -- PNSD observations (OMP) -------------------------------------------
+    Vocabulary('eea_pnsdinversion', 'aq/PNSDinversion', aqr3='OMP_17 Inversion',
+               id_from='uri_suffix',
+               fallback=PNSD_INVERSION_FALLBACK,
+               fallback_note='the one concept EEA published on 2026-09-15'),
 
     # -- Zones and assessment regimes (ZGE, ARZ) ---------------------------
     Vocabulary('eea_zonecategory', 'aq/zonecategory', aqr3='ARZ_06 ZoneCategory',
@@ -400,10 +426,10 @@ VOCABULARIES = (
     Vocabulary('eea_datatable', 'aq/datatable', aqr3='DOC_02 DataTable', id_from='uri_suffix',
                fallback=DATA_TABLE_FALLBACK,
                fallback_note='the seven concepts EEA published on 2026-11-20'),
-    # The guide workbook names aq/documentobject (HTTP 500); its site and EEA
-    # publish aq/documenttype, so that is fetched first, as the recast is above.
-    Vocabulary('eea_documentobject', 'aq/documentobject', aqr3='DOC_03 DocumentType',
-               prefer=('aq/documenttype',),
+    # aq/documenttype is what the online guide names for DOC_03 (the June 2026
+    # workbook named aq/documentobject, which returns HTTP 500). The table keeps its
+    # old name; its rows already carry aq/documenttype URIs.
+    Vocabulary('eea_documentobject', 'aq/documenttype', aqr3='DOC_03 DocumentType',
                fallback=DOCUMENT_OBJECT_FALLBACK,
                fallback_note='the nine concepts EEA published on 2026-11-20'),
 
@@ -443,16 +469,41 @@ TIMESTEP_SECONDS = {
 # not handle. Listed explicitly so the completeness test can tell "out of scope"
 # from "forgotten".
 OUT_OF_SCOPE = {
-    'aq/PNSDinversion': 'OMP (PNSD) is deferred - the guide example is still "to be developed"',
     'aq/contributiontype': 'SAP - raven-plan-program owns the plans and programmes tables',
     'aq/sourcesectors': 'SAP / MEA - raven-plan-program',
     'aq/spatialscale': 'SAP / MEA - raven-plan-program',
     'aq/plancategory': 'CPL - raven-plan-program',
     'aq/scenariocategory': 'PSC / SME - raven-plan-program',
     'aq/measureclassification': 'MEA - raven-plan-program',
+    'aq/measureclassification2024recast': 'MEA - raven-plan-program (online guide)',
+    'aq/componenttype': 'SAP - raven-plan-program (online guide)',
     'aq/measuretype': 'MEA - raven-plan-program',
     'aq/measureimplementationstatus': 'MEA - raven-plan-program',
     'aq/reasonifmeasurenotused': 'MEA - raven-plan-program',
+}
+
+
+# Codelists Raven enforces with a CHECK constraint on the column rather than a
+# vocabulary table: the online guide binds each Y/N/X flag to its own one-letter
+# vocabulary. The codes are the guide's remarks ("Y/N/X"; Deletion "Y/N"), not a
+# fetch -- the Data Dictionary has not served any of them yet. When
+# tests/fixtures/aqr3_v502_codelists.json gains them, test_aqr3_vocabularies.py
+# compares the two and fails on any difference.
+#   path: (AQR3 attribute, codes, where the codes are enforced)
+CHECK_CONSTRAINED = {
+    'aq/hotspot': ('SPL_07 Hotspot', ('Y', 'N', 'X'),
+                   'sampling_points / sampling_point_locations.hotspot CHECK'),
+    'aq/supersite': ('SPL_08 Supersite', ('Y', 'N', 'X'),
+                     'stations / sampling_point_locations.supersite CHECK'),
+    'aq/fixedmeasurementreduction': ('ARZ_15 FixedMeasurementReduction', ('Y', 'N', 'X'),
+                                     'assessment_regimes.fixed_measurement_reduction CHECK'),
+    'aq/isexceedance': ('CAM_08 IsExceedance', ('Y', 'N', 'X'),
+                        'compliance_assessment_method.is_exceedance CHECK'),
+    'aq/correctionflag': ('CAM_14 CorrectionFlag', ('Y', 'N', 'X'),
+                          'compliance_assessment_method.correction_flag CHECK'),
+    # Stored as boolean and written Y/N by formatters.boolean (decided 2026-12-08).
+    'aq/deletion': ('CAM_18 Deletion', ('Y', 'N'),
+                    'compliance_assessment_method.deletion is boolean'),
 }
 
 

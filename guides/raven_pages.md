@@ -413,6 +413,7 @@ Most pages use the same layout: a toolbar, an AG Grid table and a create/edit di
 | Daily Check | `daily_check` | no |
 | EEA Reporting | `report_to_eea` (default on) | no |
 | Pollutant | `pollutant_id` (SPO_04) | no |
+| PNSD Inversion | `pnsd_inversion_id` (OMP_17, `aq/PNSDinversion`); for a PNSD series (pollutant 6004) only. Column hidden in the grid by default | no |
 
 - **Notes/gotchas:**
   - Leaving **Active From** empty produces a blank mandatory SPL_03 column in the export.
@@ -628,7 +629,7 @@ Most pages use the same layout: a toolbar, an AG Grid table and a create/edit di
 | Data Coverage (%) | `data_coverage` (CAM_09) | no |
 | Pollution Level | `pollution_level` (CAM_10) | no in UI, but **required by AQR3** |
 | Pollution Level Adjusted | `pollution_level_adjusted` (CAM_11) | no |
-| Relative Uncertainty Limit (%) | `relative_uncertainty_limit` (CAM_12, sampling points) | no |
+| Relative Uncertainty Value (%) | `relative_uncertainty_limit` (CAM_12 RelativeUncertaintyValue, sampling points) | no |
 | Assessment MQI | `assessment_mqi` (CAM_13, models) | no |
 | Correction Flag | `correction_flag` Y/N/X (CAM_14) | no |
 | Preliminary Reason | `preliminary_reason_id` (CAM_17) | no |
@@ -907,7 +908,7 @@ Most pages use the same layout: a toolbar, an AG Grid table and a create/edit di
   - **Download all (ZIP)**: `aqr3_export_<timestamp>.zip` holding every table.
     - Tables with no rows are included as header-only files and marked **empty** in the list. A toast says "Exported X of N tables with data…".
     - Year-dependent tables are skipped only when no year is given.
-  - Export table, listing the AQR3 tables the server provides. Columns are Code, File (`<Name>[_<year>].csv`), Description, and a download button per table. The 17 tables:
+  - Export table, listing the AQR3 tables the server provides. Columns are Code, File (`<Name>[_<year>].csv`), Description, and a download button per table. The 18 tables:
     - AUT Authority
     - STA MeasurementStation
     - SPO SamplingPoint
@@ -925,6 +926,7 @@ Most pages use the same layout: a toolbar, an AG Grid table and a create/edit di
     - SRE SRSExternal
     - ADJ PollutionLevelAdjustment
     - DOC Documentation
+    - **OMP ObservationMeasurementResultPNSD** (year): particle number size distribution, one row per size bin
   - Single-table downloads are streamed and gzip-compressed. OMR can be several hundred MB for a year.
   - **Blocker panel** (red), shown only when there are blockers: "N things will have this submission rejected". Each item says "fix in <where>" and the panel links to Misc → Finish the upgrade.
   - **Before you submit panel** (amber), shown only when there is something to fix:

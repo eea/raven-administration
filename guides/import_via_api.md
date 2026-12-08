@@ -134,6 +134,29 @@ rather than `sampling_point_id`:
 {"values": [{"logger_id": "...", "from_time": "...", "to_time": "...", "value": 12.3}]}
 ```
 
+## Particle number size distribution (PNSD)
+
+PNSD has one value per size bin per time step, all under one sampling point whose
+pollutant is `6004` (PNSD). It is stored in `observations_pnsd` and reported in AQR3
+OMP (`ObservationMeasurementResultPNSD.csv`). UFP total number concentrations
+(`6003`, `6023`, `6024`, `6027`, unit `particles.cm-3`) are ordinary series: import
+them through `/api/imports/observations`.
+
+```yaml
+POST /api/imports/pnsd
+# CSV headers, one row per bin. The first five are required.
+sampling_point_id,from_time,to_time,lower_range,value,upper_range,validity,verification,temperature,relative_humidity,pressure
+```
+
+- `lower_range` / `upper_range` are the bin edges in nm, as whole numbers (AQR3 int). `lower_range` is part of the key: a bin that already exists for the same scan is replaced.
+- `validity` defaults to `1` and `verification` to `3`.
+- `temperature` (deg C), `relative_humidity` (%) and `pressure` (hPa) are the ambient conditions of the scan (OMP_14-16).
+- The file is rejected whole when a sampling point is unknown or is not a PNSD series, a bin appears twice in one scan, `upper_range` is not above `lower_range`, the timezone differs from Raven's, or any bin in the file's period is verified.
+- The inversion method (OMP_17) is set once on the sampling point, in **PNSD Inversion** on Management → Sampling Points.
+
+`POST /api/data/pnsd` with `{"sampling_point_id", "from_dt", "to_dt"}` returns the
+stored bins in the same long format.
+
 ## Reportnet3 reporting export
 
 The AQR3 v5.02 reporting CSVs are a different thing entirely — they are the EEA

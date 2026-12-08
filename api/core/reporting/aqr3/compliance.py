@@ -16,7 +16,7 @@ THREE TIERS OF COLUMN.
    not survive. AttainmentId is derived around one number it does not own -- see 3.
 
 2. COMPUTED WHERE POSSIBLE, otherwise entered by hand and preserved: IsExceedance,
-   DataCoverage, PollutionLevel, PollutionLevelAdjusted, RelativeUncertaintyLimit,
+   DataCoverage, PollutionLevel, PollutionLevelAdjusted, RelativeUncertaintyValue,
    AssessmentMQI, CorrectionFlag, PreliminaryReason and SRSId. Since 2026-11-23 the
    evaluation computes the first three for a sampling point that has data for the
    year (`PlansAndProgramsExport._evaluate`). A row whose regime is a monitoring
@@ -65,6 +65,7 @@ logger = logging.getLogger(__name__)
 SKIP_NOT_LINKED = 'not_linked'
 SKIP_INCOMPLETE_REGIME = 'incomplete_regime'
 SKIP_DUPLICATE_KEY = 'duplicate_key'
+SKIP_ATTAINMENT_CLASH = 'attainment_clash'
 
 # Human wording for the Dataflow page, so the toast and the panel cannot drift from the
 # codes.
@@ -75,6 +76,8 @@ SKIP_LABELS = {
                         'and assessment method',
     SKIP_POLLUTANT_MISMATCH: 'the sampling point measures a different pollutant than '
                              'its assessment regime',
+    SKIP_ATTAINMENT_CLASH: 'another assessment regime gives this assessment method the '
+                           'same AttainmentId',
 }
 
 # The evaluation reports isexceedance and correctionfactor as words ('yes', 'no',
@@ -157,7 +160,7 @@ def persist_compliance(cursor, reporting_year, directive=None, pollutants=None, 
 
     # Keyed up front, so the pre-delete below knows which rows are about to be
     # rebuilt and can leave them alone.
-    planned, seen = [], {}
+    planned, seen, attained = [], {}, {}
     for row in evaluated:
         regime_id = row.get('assessmentregimeid')
         method_id = row.get('assessmentmethodid')
@@ -216,6 +219,32 @@ def persist_compliance(cursor, reporting_year, directive=None, pollutants=None, 
                           f'{row.get("assessmenttype")}',
             })
             continue
+        # The key AQR3 itself uses (online guide): CountryCode + AttainmentId +
+        # AssessmentMethodId + DataAggregationProcessId -- not the regime. AttainmentId
+        # is the regime id with its classification year swapped for the reporting year
+        # and its ordering index dropped, so two regimes differing only in those (a
+        # reclassification that left the old regime linked) give one AttainmentId, and
+        # the table's own key cannot see it. Reportnet3 would reject the duplicate; the
+        # guide wants "a single AttainmentId for each ReportingYear and
+        # AssessmentRegimeId". First wins, the other is reported.
+        base = row.get('attainmentbase')
+        if base:
+            guide_key = (base, aggregation, method_id)
+            other = attained.get(guide_key)
+            if other is not None and other.get('assessmentregimeid') != regime_id:
+                skipped.append({
+                    'code': SKIP_ATTAINMENT_CLASH,
+                    'assessment_method_id': method_id,
+                    'assessment_regime_id': regime_id,
+                    'assessment_data_id': link_id,
+                    'assessment_data_ids': [other.get('assessmentdataid'), link_id],
+                    'reason': f'{regime_id} and {other.get("assessmentregimeid")} differ only '
+                              f'in classification year or index, so both give {method_id} '
+                              f'the AttainmentId {base}_<idx> for {aggregation}. Unlink the '
+                              f'sampling point from the regime that no longer applies.',
+                })
+                continue
+            attained.setdefault(guide_key, row)
         seen[key] = row
 
         planned.append((row, regime_id, aggregation, method_id))

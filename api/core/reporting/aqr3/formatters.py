@@ -9,8 +9,11 @@ Two rules are easy to get wrong and worth stating explicitly:
   * Empty means NULL, and only NULL. `0` is a legitimate BuildingDistance and
     `N` a legitimate Hotspot, so nothing here may use a falsy test.
   * Numerics are quantised to the scale the spec declares, not to whatever the
-    database happens to store. Latitude is decimal(8,4) in AQR3 but
+    database happens to store. Latitude is decimal(9,6) in AQR3 but
     numeric(10,7) in `stations`; emitting 7 decimals overruns the declared scale.
+
+The declared types are the online reporting guide's (eeadata.github.io), which
+supersedes the June 2026 workbook.
 """
 import json
 from core.reporting.aqr3.yesno import to_code
@@ -104,8 +107,11 @@ def geojson_feature(value):
 
 
 # Convenience aliases matching the scales AQR3 actually uses.
-coordinate = decimals(4)   # decimal(8,4)  — Latitude, Longitude
+coordinate = decimals(6)   # decimal(9,6)  — Latitude, Longitude (online guide; the
+                           # June 2026 workbook had decimal(8,4))
 metres = decimals(1)       # decimal(10,1) — Altitude, InletHeight, distances
 percent = decimals(2)      # decimal(5,2)  — DataCoverage, MQI, DataCapture
-concentration = decimals(2)  # decimal(10,2) — Value, Contribution
+concentration = decimals(2)  # decimal(10,2) — ZoneArea
+value = decimals(3)        # decimal(10,3) — OMR, MRI and OMP Value (online guide; the
+                           # June 2026 workbook had decimal(10,2))
 level = decimals(3)        # decimal(10,3) — PollutionLevel

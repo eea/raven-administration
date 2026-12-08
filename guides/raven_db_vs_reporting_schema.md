@@ -4,9 +4,12 @@ This guide compares the Raven v4 PostgreSQL schema with the AQR3 v5.02 CSV table
 uploaded to Reportnet 3. It shows which Raven columns feed each AQR3 column, how the values
 are transformed, and where data enters and leaves Raven.
 
-The normative reference is the EEA reporting schema: `R3_v502_AQ_Reporting_guide_v2 - June2026.xlsx`
-(`Attributes` sheet) and `AQR3_Reporting_Schema_Tables_v5.02.pdf`. The Raven export was
-checked against the `Attributes` sheet (see §2.1).
+The normative reference is the online EEA reporting guide,
+<https://eeadata.github.io/AQ.Documentation.ReportingGuide/tables/>, one page per table. It
+supersedes `R3_v502_AQ_Reporting_guide_v2 - June2026.xlsx`, which differs from it in 80
+places (widths, scales, the CAM_12 name, the CAM key, Y/N/X codelists). The Raven export is
+checked against the online pages (see §2.1); `tests/scripts/compare_aqr3_online_guide.py`
+shows how the test fixtures compare with them.
 
 ---
 
@@ -47,7 +50,7 @@ flowchart LR
   end
 
   subgraph Outputs
-    AQR3[AQR3 v5.02 CSVs<br/>/api/dataflow/csv/*<br/>17 tables, ZIP]
+    AQR3[AQR3 v5.02 CSVs<br/>/api/dataflow/csv/*<br/>18 tables, ZIP]
     PP[raven-plan-program<br/>/api/exports/exceedances/plans-and-programs]
     RT[Management CSV round-trip<br/>/api/exports, /api/v2/exports]
     OEXP[Observation CSV<br/>/api/exports/observations]
@@ -82,7 +85,7 @@ replaces E2a returns OMR rows too (see §5.3), so OMR is the only measurement fo
 
 ## 2. Summary: AQR3 table to Raven source
 
-Raven exports 17 AQR3 tables. A ZIP from `POST /api/dataflow/csv/download_all` contains every
+Raven exports 18 AQR3 tables. A ZIP from `POST /api/dataflow/csv/download_all` contains every
 table. A table with no rows is written as a header-only file.
 
 Scope predicates:
@@ -110,14 +113,15 @@ Scope predicates:
 | SRE | `SRSExternal.csv` | `srs_external` JOIN `spatial_representativeness` | none | no |
 | ADJ | `PollutionLevelAdjustment.csv` | `pollution_level_adjustment` + `eea_adjustmentsourcetype` | none | no |
 | DOC | `Documentation.csv` | `documents` + `eea_datatable`, `eea_documentobject` | none | no |
+| OMP | `ObservationMeasurementResultPNSD.csv` | `observations_pnsd` JOIN `sampling_points`, `stations`, INNER JOIN `eea_concentrations`, `eea_times`, LEFT JOIN `eea_pnsdinversion` | SP + `from_time` in the year | **yes** |
 
-Out of scope: CPL, PSC, SAP, SME and MEA belong to raven-plan-program. OMP is deferred.
+Out of scope: CPL, PSC, SAP, SME and MEA belong to raven-plan-program.
 See §4.3.
 
 ### 2.1 Comparison with the reporting guide
 
-The Raven export headers were compared with every attribute on the guide's `Attributes`
-sheet. For all 17 tables in scope, the names, number and **order** of columns match the
+The Raven export headers were compared with every attribute in the attribute table
+of each online guide page. For all 18 tables in scope, the names, number and **order** of columns match the
 guide exactly. **No AQR3 attribute in an implemented table is missing from the Raven
 export.** The attributes Raven does not export all belong to tables it does not implement:
 
@@ -128,7 +132,6 @@ export.** The attributes Raven does not export all belong to tables it does not 
 | SAP SourceApportionment | 8 | not exported (raven-plan-program) |
 | SME ScenarioMeasure | 6 | not exported (raven-plan-program) |
 | MEA Measure | 16 | not exported (raven-plan-program) |
-| OMP | 17 | deferred |
 
 A matching column name does not mean the value conforms. See gotchas 9 (Unit and
 TimeResolution spellings) and 12 (-9900 values).
@@ -208,8 +211,8 @@ gets one row covering its whole life.
 | SamplingPointCategory | spl → sp `sampling_point_category_id` → `eea_spocategory.notation` | notation | vocabulary aq/samplingpointcategory |
 | Hotspot | spl → `sp.hotspot` | Y/N/X | `varchar(1)` Y/N/X |
 | Supersite | spl → `st.supersite` | Y/N/X | stored on the station |
-| Latitude | spl → `st.latitude` | coordinate (4 dp) | Raven stores numeric(10,7). WGS84. |
-| Longitude | spl → `st.longitude` | coordinate (4 dp) | |
+| Latitude | spl → `st.latitude` | coordinate (6 dp) | Raven stores numeric(10,7). WGS84. |
+| Longitude | spl → `st.longitude` | coordinate (6 dp) | |
 | Altitude | spl → `st.altitude` | metres (1 dp) | |
 | InletHeight | spl → `sp.inlet_height` | metres | |
 | BuildingDistance | spl → `sp.building_distance` | metres | |
@@ -259,7 +262,7 @@ gets one row covering its whole life.
 | Start | `observations.from_time` | DATETIME | key. The year filter uses `from_time`. |
 | PollutantId | `sampling_points.pollutant_id` | integer | |
 | End | `observations.to_time` | DATETIME | |
-| Value | `observations.value` | concentration (2 dp) | This is the final value after scaling, calculation and conversion. `import_value` and `scaled_value` are not exported. Gap-fill rows (`-9900`) are exported too (see §6). |
+| Value | `observations.value` | value (3 dp) | This is the final value after scaling, calculation and conversion. `import_value` and `scaled_value` are not exported. Gap-fill rows (`-9900`) are exported too (see §6). |
 | Unit | `sampling_points.unit_id` → `eea_concentrations.notation` | notation via INNER JOIN | The unit is set per sampling point, not per observation. A NULL unit excludes the series. |
 | Validity | `observations.observationvalidity_id` | **integer id, not joined** | -99, -1, 1, 2, 3, 4. Default -1. |
 | Verification | `observations.observationverification_id` | **integer id, not joined** | 1 verified, 2 preliminary, 3 not verified. Default 3. |
@@ -278,7 +281,7 @@ gets one row covering its whole life.
 | X / Y | `x`, `y` | integer | key. EPSG:3035, snapped down to `spatial_resolution`. |
 | PollutantId | `pollutant_id` | integer | P filter |
 | End | `end_time` | DATETIME | |
-| Value | `value` | concentration | |
+| Value | `value` | value (3 dp) | |
 | Unit | `unit_id` → `eea_concentrations.notation` | notation (LEFT JOIN) | |
 | Validity | `validity_id` | integer | |
 | SpatialResolution | `spatial_resolution` | integer | 10, 100, 1000 or 10000 |
@@ -341,8 +344,8 @@ takes the method links from `assessmentdata`. Columns fall into three tiers:
 | AQR3 column | Raven source | Tier | Transformation | Notes |
 |---|---|---|---|---|
 | CountryCode | settings | | constant | |
-| ReportingYear | `reporting_year` | D (key) | integer | |
-| AssessmentRegimeId | `assessment_regime_id` | D (key) | text | from `assessmentdata.assessment_regime_id` |
+| ReportingYear | `reporting_year` | D (table key) | integer | |
+| AssessmentRegimeId | `assessment_regime_id` | D (table key) | text | from `assessmentdata.assessment_regime_id` |
 | DataAggregationProcessId | `data_aggregation_process_id` | D (key) | text | Resolved from the regime's objective type and metric. A regime with no match is skipped as `incomplete_regime`. |
 | AssessmentMethodId | `assessment_method_id` | D (key) | text | `assessmentdata.assessmentlocal_id` = `COALESCE(sampling_point_id, model_id)`. No FK, because it can point at either table. |
 | PollutantId | `pollutant_id` | D | integer | |
@@ -351,16 +354,25 @@ takes the method links from `assessmentdata`. Columns fall into three tiers:
 | DataCoverage | `data_coverage` | C | percent | |
 | PollutionLevel | `pollution_level` | C | level (3 dp) | |
 | PollutionLevelAdjusted | `pollution_level_adjusted` | C | level | not computed yet |
-| RelativeUncertaintyLimit | `relative_uncertainty_limit` | C | percent | not computed yet |
-| AssessmentMQI | `assessment_mqi` | C | percent | computed, else stored, else `models.generic_mqi` |
+| RelativeUncertaintyValue | `relative_uncertainty_limit` | C | percent | not computed yet. Called RelativeUncertaintyLimit in the June 2026 workbook |
+| AssessmentMQI | `assessment_mqi` | C | level (3 dp) | computed, else stored, else `models.generic_mqi` |
 | CorrectionFlag | `correction_flag` | C | Y/N/X | X for model rows |
-| AttainmentId | `attainment_id` | D | text | `ATT_<regime parts>_<ReportingYear>_<attainment_index>`. Built from the regime id with the operator's stored index. |
+| AttainmentId | `attainment_id` | D (AQR3 key) | text | `ATT_<regime parts>_<ReportingYear>_<attainment_index>`. Built from the regime id with the operator's stored index. |
 | SRSId | `srs_id` | C (entered) | text | Never derived. Matches `spatial_representativeness.srs_id`, checked by the API with no FK. |
 | PreliminaryReason | `preliminary_reason_id` → `eea_exceedancereason.notation` | C | notation | |
-| Deletion | `deletion` | O | boolean Y/N | AQR3 retraction flag |
+| Deletion | `deletion` | O | boolean Y/N | AQR3 retraction flag. The guide types it char(1) with `aq/deletion` (Y/N); Raven keeps the boolean. |
 
 `attainment_index` (1-99) is an operator column (O) and is not exported as a separate
 column. `calculated_at` is not exported.
+
+**Two keys.** The table's primary key is (`reporting_year`, `assessment_regime_id`,
+`data_aggregation_process_id`, `assessment_method_id`), which is what the recalculation
+upserts on. The online guide keys CAM on CountryCode + AttainmentId + AssessmentMethodId +
+DataAggregationProcessId. The two agree as long as each regime gives its own AttainmentId,
+and AttainmentId drops the regime's classification year and index. Two regimes that differ
+only in those (a reclassified regime left linked next to its successor) give one
+AttainmentId, so the recalculation keeps the first and skips the other as
+`attainment_clash`.
 
 ### 3.13 SRS / SRI / SRE Spatial representativeness
 
@@ -433,7 +445,7 @@ saved. They are not reported.
 | OMR PollutantId, Unit, TimeResolution | Taken from `sampling_points`. Not stored per observation. |
 | OMR ResultTime | `observations.data_changed_at` (falling back to `touched`), a change timestamp rather than a recorded result time. Also the UTD change marker. |
 | CAM AttainmentId, PollutantId, AssessmentType | Derived on recalculation |
-| CAM PollutionLevelAdjusted, RelativeUncertaintyLimit, PreliminaryReason, SRSId | Not computed. Empty unless an operator enters them. |
+| CAM PollutionLevelAdjusted, RelativeUncertaintyValue, PreliminaryReason, SRSId | Not computed. Empty unless an operator enters them. |
 | ZGE `properties.srid` | Constant `"4326"` |
 | DOC_05 / MRE_11 / SRE_04 attachment content | Filenames only. The files are uploaded to Reportnet 3 by hand. |
 
@@ -442,7 +454,6 @@ saved. They are not reported.
 | AQR3 table | Owner and status |
 |---|---|
 | CPL, PSC, SAP, SME, MEA | Plans and programmes (former flows H-K), owned by **raven-plan-program**. Raven supplies the exceedance input through `POST /api/exports/exceedances/plans-and-programs`. |
-| OMP (PNSD) | Deferred. The guide's example is still "to be developed". |
 
 ---
 
@@ -560,11 +571,11 @@ codelists the notations equal the ids.
 | 6 | **MOE, MRI, MRE, ARZ and CAM filter only on pollutant.** `models`, the MOE result tables, `assessment_regimes` and `compliance_assessment_method` have no `report_to_eea` column. CAM applies scope **when rows are derived**, so CAM is only current after a recalculation. |
 | 7 | **AUT, ZGE, SRS, SRI, SRE, ADJ and DOC are not filtered at all.** Every zone, authority, SR area and document is exported. |
 | 8 | **Vocabulary id convention.** `eea_*.id` holds the short EEA code and `uri` holds the full URI. Three rules produce the id: `notation`, `uri_suffix` (units, datatable, authorityinstance, environmentalobjective), and `numeric_uri_suffix` (pollutants, meteo). v3 databases had URI-keyed duplicates, which the upgrade merges. A careless delete in `eea_*` cascades into networks, stations and observations. |
-| 9 | **The export writes `notation`, not the id**, except for AUT AuthorityInstance and DOC DataTable. Three consequences: <br>(a) An empty notation gives a blank column. <br>(b) **OMR Unit** is written as the vocabulary notation, e.g. `µg/m3`. The guide's OMR example writes `ug/m3` (varchar(10)). Check which spelling Reportnet QC accepts. <br>(c) **OMR TimeResolution depends on how the vocabulary was loaded.** With `eea_times` loaded from dd.eionet.europa.eu it exports `hour`, `day`, `var` and `week`, which matches the guide example (`hour`). A database seeded with uom/time abbreviations instead (`h`, `d`, `y or a`, `5min`) and never refreshed exports values that do not match the codelist. Refresh the vocabularies before reporting. The Dataflow page lists exported sampling points whose unit or time resolution URI is not from uom/concentration or aq/primaryObservation. |
+| 9 | **The export writes `notation`, not the id**, except for AUT AuthorityInstance and DOC DataTable. Three consequences: <br>(a) An empty notation gives a blank column. <br>(b) **OMR Unit** is written as the vocabulary notation, e.g. `µg/m3`. The guide's OMR example writes `ug/m3` (varchar(20)). Check which spelling Reportnet QC accepts. <br>(c) **OMR TimeResolution depends on how the vocabulary was loaded.** With `eea_times` loaded from dd.eionet.europa.eu it exports `hour`, `day`, `var` and `week`, which matches the guide example (`hour`). A database seeded with uom/time abbreviations instead (`h`, `d`, `y or a`, `5min`) and never refreshed exports values that do not match the codelist. Refresh the vocabularies before reporting. The Dataflow page lists exported sampling points whose unit or time resolution URI is not from uom/concentration or aq/primaryObservation. |
 | 10 | **Two timezone sources.** STA Timezone is the network's (`networks.timezone_id`). Every DATETIME offset comes from `settings.timezone_id`. If `settings.timezone_id` is NULL, all datetimes are written without an offset, and the Dataflow page warns. Observations are stored as naive times in the settings timezone, and the import rejects a file in any other timezone. |
 | 11 | **The OMR year is filtered on `from_time`**, as naive local time with no conversion. |
 | 12 | **Gap-fill values are exported.** Rows with value -9900 and validity -1 created by gap filling are not filtered, so OMR writes `Value = -9900.00, Validity = -1`. On a demo database they were about 6.5% of all observations. |
-| 13 | **OMR Value has 2 decimals**, which is AQR3's decimal(10,2). Small mg/m³ or ng/m³ values lose precision, while Raven stores numeric(255,5). |
+| 13 | **OMR Value has 3 decimals**, which is AQR3's decimal(10,3) (MRI and OMP Value too). Small mg/m³ or ng/m³ values still lose precision, while Raven stores numeric(255,5). |
 | 14 | **Y/N/X booleans.** Hotspot, Supersite, FixedMeasurementReduction, IsExceedance and CorrectionFlag are `varchar(1)` holding Y, N or X. NULL means unknown and is written as an empty cell. Deletion stays boolean Y/N. The notations were taken from the guide because dd.eionet was down at the time, so verify them against the vocabulary. |
 | 15 | **SamplingPointReferenceId** must be `SPOref_<EoI>_<4-digit pollutant>_<idx>` (varchar 32). **AssessmentMethodId** for a new point defaults to `SPO_<EoI>_<4-digit pollutant>_<100-999>`. SPO PollutantId itself is written without padding. |
 | 16 | **AttainmentId is one per regime per year.** It is built from the regime id with the operator's `attainment_index`. `pollution_level_adjustment.attainment_id` has no FK, because an AttainmentId is shared by several CAM rows. When an operator changes the attainment index on Compliance Assessment Method, the adjustments move to the new AttainmentId once no CAM row still uses the old one. They stay behind only if the new id already has an adjustment for the same source, and the save message says so. Adjustments left on an AttainmentId that no CAM row has (for example after a recalculation removed it) are listed on the Dataflow page. |

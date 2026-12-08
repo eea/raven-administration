@@ -39,13 +39,15 @@ def samplingpoints():
               sp.unit_id, u.notation as unit,
               sp.station_id, st.name as station,
               sp.sampling_point_category_id, sc.label as sampling_point_category,
-              sp.report_to_eea
+              sp.report_to_eea,
+              sp.pnsd_inversion_id, inv.notation as pnsd_inversion
           FROM
               sampling_points sp
               LEFT JOIN eea_pollutants p ON sp.pollutant_id = p.id
               LEFT JOIN eea_times tr ON sp.time_resolution_id = tr.id
               LEFT JOIN eea_concentrations u ON sp.unit_id = u.id
               LEFT JOIN eea_spocategory sc ON sp.sampling_point_category_id = sc.id
+              LEFT JOIN eea_pnsdinversion inv ON sp.pnsd_inversion_id = inv.id
               INNER JOIN stations st ON sp.station_id = st.id
               INNER JOIN sampling_point_access spa ON sp.id = spa.id
           ORDER BY LOWER(st.name), COALESCE(NULLIF(p.notation, ''), p.label)
@@ -86,12 +88,17 @@ def samplingpoints_lookups():
         cursor.execute("SELECT id as value, label FROM eea_spocategory ORDER BY LOWER(label)")
         sampling_point_categories = cursor.fetchall()
 
+        cursor.execute(f"SELECT id as value, {vocab_option()} as label FROM eea_pnsdinversion "
+                       f"ORDER BY LOWER(notation), LOWER(label)")
+        pnsd_inversions = cursor.fetchall()
+
         return jsonify({
             "stations": stations,
             "pollutants": pollutants,
             "time_resolutions": time_resolutions,
             "units": units,
-            "sampling_point_categories": sampling_point_categories
+            "sampling_point_categories": sampling_point_categories,
+            "pnsd_inversions": pnsd_inversions
         })
 
 
@@ -207,7 +214,8 @@ def samplingpoints_update():
             unit_id=%(unit_id)s,
             station_id=%(station_id)s,
             sampling_point_category_id=%(sampling_point_category_id)s,
-            report_to_eea=%(report_to_eea)s
+            report_to_eea=%(report_to_eea)s,
+            pnsd_inversion_id=%(pnsd_inversion_id)s
           WHERE id = %(id)s
         """
 
@@ -238,14 +246,14 @@ def samplingpoints_insert():
             inlet_height, building_distance, kerb_distance,
             emission_source_distance, hotspot, logger_id, private, use_in_public_api, daily_check,
             pollutant_id, time_resolution_id, unit_id, station_id, sampling_point_category_id,
-            report_to_eea
+            report_to_eea, pnsd_inversion_id
           )
           VALUES (
             %(id)s, %(sampling_point_reference_id)s, %(from_time)s::timestamp, %(to_time)s::timestamp,
             %(inlet_height)s, %(building_distance)s, %(kerb_distance)s,
             %(emission_source_distance)s, %(hotspot)s, %(logger_id)s, %(private)s, %(use_in_public_api)s, %(daily_check)s,
             %(pollutant_id)s, %(time_resolution_id)s, %(unit_id)s, %(station_id)s, %(sampling_point_category_id)s,
-            %(report_to_eea)s
+            %(report_to_eea)s, %(pnsd_inversion_id)s
           )
         """
 

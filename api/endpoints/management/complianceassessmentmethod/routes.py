@@ -11,7 +11,7 @@ a row is the Deletion flag (CAM_18), which is editable here.
 What *is* editable is the eight value columns. `core/data/plans_programs_export.py`
 computes IsExceedance, DataCoverage and PollutionLevel for a sampling point with data
 and a threshold; a model row, a row without data, and PollutionLevelAdjusted,
-RelativeUncertaintyLimit, AssessmentMQI, CorrectionFlag and PreliminaryReason arrive
+RelativeUncertaintyValue, AssessmentMQI, CorrectionFlag and PreliminaryReason arrive
 as NULL, and AQR3 wants PollutionLevel on every row. persist_compliance keeps whatever
 is stored here until the evaluation produces a value of its own.
 

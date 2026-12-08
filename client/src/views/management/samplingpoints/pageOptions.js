@@ -32,7 +32,8 @@ const pageOptions = (lookups) => ({
     // EEA term keeps pollutant_id NULL and is identified by the sp_extended plugin
     // instead; demanding a value here meant borrowing someone else's code.
     { type: "checkbox", label: "EEA Reporting", prop: "report_to_eea", ...HELP.report_to_eea, required: false, default: true, enableInEdit: true, showInGrid: true },
-    { type: "lookup", label: "Pollutant", prop_id: "pollutant_id", prop: "pollutant", ...HELP.pollutant, required: false, lookup: "pollutants", default: null, enableInEdit: true, showInGrid: true }
+    { type: "lookup", label: "Pollutant", prop_id: "pollutant_id", prop: "pollutant", ...HELP.pollutant, required: false, lookup: "pollutants", default: null, enableInEdit: true, showInGrid: true },
+    { type: "lookup", label: "PNSD Inversion", prop_id: "pnsd_inversion_id", prop: "pnsd_inversion", ...HELP.pnsd_inversion, required: false, lookup: "pnsd_inversions", default: null, enableInEdit: true, showInGrid: true, defaultHidden: true }
   ],
   lookups: { ...lookups, yes_no_na: YES_NO_NA }
 });

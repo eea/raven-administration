@@ -111,3 +111,26 @@ def last_entry():
         cursor.execute(sql, m)
         values = cursor.fetchone()
         return jsonify(values)
+
+
+@observations_endpoint.route('/api/imports/pnsd', methods=['POST'])
+# Same claims as /api/imports/observations.
+@jwt_required_with_any_claim("management", "importing")
+@jwt_required_with_allnetworks_claim()
+def import_pnsd():
+    """Particle number size distribution: one CSV row per size bin. See core/data/processing/pnsd.py."""
+    from core.data.processing import pnsd
+    from core.data.processing.common import Common
+
+    if "file" not in request.files:
+        raise BadRequest("File form does not contain the key 'file'")
+    f = request.files["file"]
+    try:
+        df = pnsd.prepare(pd.read_csv(io.StringIO(f.stream.read().decode("utf-8"))))
+        with CursorFromPool() as cursor:
+            pnsd.check_against_db(cursor, df, Common.get_settings_timezone(cursor))
+            written = pnsd.upsert(cursor, df)
+    except pnsd.PnsdImportError as e:
+        raise BadRequest(str(e))
+    return jsonify({"success": True, "bins": written,
+                    "sampling_points": sorted(df["sampling_point_id"].unique().tolist())})

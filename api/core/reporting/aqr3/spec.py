@@ -12,8 +12,7 @@ for SPO_03, `Building Distance` for SPL_13) the Attributes sheet wins — the
 example sheets contain other clear slips such as `Attainment d` and `Scenari Year`.
 
 Out of scope here: CPL, PSC, SAP, SME, MEA (the old H-K plans and programmes
-flows, owned by raven-plan-program) and OMP (PNSD, deferred — the guide's own
-example is still "to be developed").
+flows, owned by raven-plan-program).
 """
 from dataclasses import dataclass, field
 from typing import Callable, Optional, Tuple
@@ -537,7 +536,7 @@ _OMR_COLUMNS = (
         Column('Start', 'start_time', DATETIME),
         Column('PollutantId', 'pollutant_id', f.integer),
         Column('End', 'end_time', DATETIME),
-        Column('Value', 'value', f.concentration),
+        Column('Value', 'value', f.value),
         Column('Unit', 'unit'),
         Column('Validity', 'validity', f.integer),
         Column('Verification', 'verification', f.integer),
@@ -573,6 +572,81 @@ OMR_UTD = TableSpec(
         ORDER BY sp.id, o.from_time
     """,
     columns=_OMR_COLUMNS,
+)
+
+# --------------------------------------------------------------------------
+# 23 OMP ObservationMeasurementResultPNSD
+#
+# The particle number size distribution: OMR with one row per size bin. Every bin
+# of a scan hangs off ONE sampling point (pollutant 6004 PNSD), and LowerRange is
+# part of the key. Stored in observations_pnsd (migration 044); `observations`
+# cannot hold it, being unique on (sampling_point_id, from_time, to_time).
+#
+# UFP total number concentration (6003, 6023, 6024, 6027) is not here: it is an
+# ordinary series and goes to OMR.
+#
+# Scales follow the online guide (eeadata.github.io), which is authoritative:
+# Value and Pressure are decimal(10,3).
+# Unit and TimeResolution are mandatory, so they are INNER JOINs, as in OMR.
+# --------------------------------------------------------------------------
+OMP = TableSpec(
+    code='OMP', name='ObservationMeasurementResultPNSD',
+    description='Particle number size distribution (PNSD) values, one row per size bin, for the selected reporting year.',
+    params=('country_code', 'year'),
+    year_dependent=True,
+    sql=f"""
+        SELECT %(country_code)s AS country_code,
+               sp.id            AS assessment_method_id,
+               o.from_time      AS start_time,
+               o.lower_range,
+               sp.pollutant_id,
+               o.to_time        AS end_time,
+               o.value,
+               co.notation      AS unit,
+               o.observationvalidity_id     AS validity,
+               o.observationverification_id AS verification,
+               tr.notation      AS time_resolution,
+               -- As OMR: data_changed_at is in the database's zone, the other times
+               -- in the reporting zone the DATETIME formatter stamps on.
+               (COALESCE(o.data_changed_at, o.touched) AT TIME ZONE current_setting('TimeZone'))
+                   AT TIME ZONE (SELECT COALESCE(replace(tz.timezone_offset, 'Z', '+00:00'), '+00:00')::interval
+                                 FROM settings s LEFT JOIN eea_timezones tz ON s.timezone_id = tz.id
+                                 LIMIT 1) AS result_time,
+               o.upper_range,
+               o.temperature,
+               o.relative_humidity,
+               o.pressure,
+               inv.notation     AS inversion
+        FROM observations_pnsd o
+        JOIN sampling_points sp    ON o.sampling_point_id   = sp.id
+        JOIN stations st           ON sp.station_id         = st.id
+        JOIN eea_concentrations co ON sp.unit_id            = co.id
+        JOIN eea_times tr          ON sp.time_resolution_id = tr.id
+        LEFT JOIN eea_pnsdinversion inv ON sp.pnsd_inversion_id = inv.id
+        WHERE {_reportable_sampling_point('sp', 'st')}
+          AND o.from_time >= make_timestamp(%(year)s, 1, 1, 0, 0, 0)
+          AND o.from_time <  make_timestamp(%(year)s + 1, 1, 1, 0, 0, 0)
+        ORDER BY sp.id, o.from_time, o.lower_range
+    """,
+    columns=(
+        Column('CountryCode', 'country_code'),
+        Column('AssessmentMethodId', 'assessment_method_id'),
+        Column('Start', 'start_time', DATETIME),
+        Column('LowerRange', 'lower_range', f.integer),
+        Column('PollutantId', 'pollutant_id', f.integer),
+        Column('End', 'end_time', DATETIME),
+        Column('Value', 'value', f.value),
+        Column('Unit', 'unit'),
+        Column('Validity', 'validity', f.integer),
+        Column('Verification', 'verification', f.integer),
+        Column('TimeResolution', 'time_resolution'),
+        Column('ResultTime', 'result_time', DATETIME),
+        Column('UpperRange', 'upper_range', f.integer),
+        Column('Temperature', 'temperature', f.percent),
+        Column('RelativeHumidity', 'relative_humidity', f.percent),
+        Column('Pressure', 'pressure', f.level),
+        Column('Inversion', 'inversion'),
+    ),
 )
 
 # --------------------------------------------------------------------------
@@ -613,7 +687,7 @@ MRI = TableSpec(
         Column('Y', 'y', f.integer),
         Column('PollutantId', 'pollutant_id', f.integer),
         Column('End', 'end_time', DATETIME),
-        Column('Value', 'value', f.concentration),
+        Column('Value', 'value', f.value),
         Column('Unit', 'unit'),
         Column('Validity', 'validity', f.integer),
         Column('SpatialResolution', 'spatial_resolution', f.integer),
@@ -780,7 +854,7 @@ CAM = TableSpec(
         LEFT JOIN eea_exceedancereason er  ON c.preliminary_reason_id  = er.id
         WHERE c.reporting_year = %(year)s
           AND {_reportable('c')}
-        ORDER BY c.assessment_regime_id, c.assessment_method_id, c.data_aggregation_process_id
+        ORDER BY c.attainment_id, c.assessment_method_id, c.data_aggregation_process_id
     """,
     columns=(
         Column('CountryCode', 'country_code'),
@@ -794,8 +868,10 @@ CAM = TableSpec(
         Column('DataCoverage', 'data_coverage', f.percent),
         Column('PollutionLevel', 'pollution_level', f.level),
         Column('PollutionLevelAdjusted', 'pollution_level_adjusted', f.level),
-        Column('RelativeUncertaintyLimit', 'relative_uncertainty_limit', f.percent),
-        Column('AssessmentMQI', 'assessment_mqi', f.percent),
+        # Renamed from RelativeUncertaintyLimit in the online guide; the DB column keeps
+        # its old name.
+        Column('RelativeUncertaintyValue', 'relative_uncertainty_limit', f.percent),
+        Column('AssessmentMQI', 'assessment_mqi', f.level),
         Column('CorrectionFlag', 'correction_flag', f.yes_no_na),
         Column('AttainmentId', 'attainment_id'),
         Column('SRSId', 'srs_id'),
@@ -945,7 +1021,7 @@ DOC = TableSpec(
 
 
 AQR3_TABLES = {t.code: t for t in (
-    AUT, STA, SPO, SPL, SPP, MOE, OMR, MRI, MRE, ZGE, ARZ, CAM, SRS, SRI, SRE, ADJ, DOC,
+    AUT, STA, SPO, SPL, SPP, MOE, OMR, MRI, MRE, ZGE, ARZ, CAM, SRS, SRI, SRE, ADJ, DOC, OMP,
 )}
 
 # Legacy slugs from the pre-v5.02 routes, so existing callers keep working.

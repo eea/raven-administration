@@ -73,6 +73,8 @@ INSERT INTO public.eea_concentrations (id, label, notation, uri) VALUES ('ugC.m-
 INSERT INTO public.eea_concentrations (id, label, notation, uri) VALUES ('ug.l-1', 'Micrograms per litre', 'µg/l', 'http://dd.eionet.europa.eu/vocabulary/uom/concentration/ug.l-1');
 INSERT INTO public.eea_concentrations (id, label, notation, uri) VALUES ('ugS.m-3', 'Micrograms of sulphur per cubic metre', 'µg S/m3', 'http://dd.eionet.europa.eu/vocabulary/uom/concentration/ugS.m-3');
 INSERT INTO public.eea_concentrations (id, label, notation, uri) VALUES ('ug.m-3', 'Micrograms per cubic meter', 'µg/m3', 'http://dd.eionet.europa.eu/vocabulary/uom/concentration/ug.m-3');
+INSERT INTO public.eea_concentrations (id, label, notation, uri) VALUES ('particles.cm-3', 'particles.cm-3', 'particles.cm-3', 'http://dd.eionet.europa.eu/vocabulary/uom/concentration/particles.cm-3');
+INSERT INTO public.eea_pnsdinversion (id, label, notation, uri) VALUES ('none', 'none', 'none', 'http://dd.eionet.europa.eu/vocabulary/aq/PNSDinversion/none');
 INSERT INTO public.eea_concentrations (id, label, notation, uri) VALUES ('ugN.m-3', 'Micrograms of nitrogen per cubic metre', 'µg N/m3', 'http://dd.eionet.europa.eu/vocabulary/uom/concentration/ugN.m-3');
 INSERT INTO public.eea_concentrations (id, label, notation, uri) VALUES ('ugSO2.m-3', 'Micrograms of sulphur dioxide per cubic metre', 'µg SO2/m3', 'http://dd.eionet.europa.eu/vocabulary/uom/concentration/ugSO2.m-3');
 

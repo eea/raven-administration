@@ -380,6 +380,16 @@ create table if not exists eea_observationverification
 
 comment on table eea_observationverification is 'Observation verification flag vocabulary - id is numeric';
 
+create table if not exists eea_pnsdinversion
+(
+    id       varchar(100) not null primary key,
+    label    varchar(255) not null,
+    notation varchar(100),
+    uri      varchar(255) not null unique
+);
+
+comment on table eea_pnsdinversion is 'AQR3 OMP_17 Inversion: aq/PNSDinversion';
+
 create table if not exists eea_documentobject
 (
     id       varchar(50)  not null primary key,
@@ -751,7 +761,11 @@ create table if not exists sampling_points
             on update cascade on delete cascade,
     daily_check                 boolean default false not null,
     -- Intent, where pollutant_id above is capability. See migration 022.
-    report_to_eea               boolean default true  not null
+    report_to_eea               boolean default true  not null,
+    -- AQR3 OMP_17 Inversion, for a PNSD series. See migration 044.
+    pnsd_inversion_id           varchar(100)
+        references eea_pnsdinversion
+            on update cascade on delete set null
 );
 
 comment on table sampling_points is 'v4.502 AQR3 v5.02: operational store for a sampling point. Reports as SamplingPoint (SPO) plus the current row of SamplingPointLocation (SPL).';
@@ -768,6 +782,8 @@ comment on column sampling_points.private is 'Raven-internal: hides the series f
 comment on column sampling_points.use_in_public_api is 'Raven-internal: exposes the series via the public API. No AQR3 equivalent.';
 comment on column sampling_points.daily_check is 'Raven-internal: when true, the daily check feature is enabled (shows checkbox in dashboard). No AQR3 equivalent.';
 comment on column sampling_points.report_to_eea is 'Intent, not capability: true when this series is part of the EEA reporting obligation. ANDed with the station''s own flag, so a station switched off takes its sampling points with it; set false on its own for a series that is not reported from a station that is -- a colocated research instrument, a meteorological parameter.';
+comment on column sampling_points.pnsd_inversion_id is
+    'AQR3 OMP_17 Inversion -> eea_pnsdinversion. Only meaningful for a PNSD series (pollutant 6004).';
 
 create index if not exists idx_sp_station_pollutant
     on sampling_points (station_id, pollutant_id);
@@ -930,6 +946,49 @@ create index if not exists idx_observations_spid_ft
 
 create index if not exists idx_obs_spoid_day
     on observations (sampling_point_id, date_trunc('day'::text, from_time));
+
+-- Particle number size distribution, one row per bin (migration 044).
+create table if not exists observations_pnsd
+(
+    id                         bigserial primary key,
+    sampling_point_id          varchar(100)                  not null
+        references sampling_points
+            on update cascade on delete cascade,
+    from_time                  timestamp                     not null,
+    to_time                    timestamp                     not null,
+    lower_range                integer                       not null,
+    upper_range                integer,
+    value                      numeric(255, 5)               not null,
+    observationvalidity_id     integer default '-1'::integer not null
+        references eea_observationvalidity,
+    observationverification_id integer default 3             not null
+        references eea_observationverification,
+    temperature                numeric(10, 3),
+    relative_humidity          numeric(10, 3),
+    pressure                   numeric(10, 3),
+    touched                    timestamp(6)                  not null default now(),
+    data_changed_at            timestamp(6),
+    constraint un_obs_pnsd_spoid_from_bin
+        unique (sampling_point_id, from_time, lower_range),
+    constraint ck_obs_pnsd_range
+        check (upper_range is null or upper_range > lower_range),
+    constraint ck_obs_pnsd_time
+        check (to_time > from_time)
+);
+
+comment on table observations_pnsd is
+    'Particle number size distribution: one row per size bin per time step. AQR3 OMP.';
+comment on column observations_pnsd.lower_range is 'AQR3 OMP_04 LowerRange: lower bin edge (nm). Part of the key.';
+comment on column observations_pnsd.upper_range is 'AQR3 OMP_13 UpperRange: upper bin edge (nm).';
+comment on column observations_pnsd.value is 'AQR3 OMP_07 Value, in the sampling point''s unit (particles.cm-3).';
+comment on column observations_pnsd.temperature is 'AQR3 OMP_14 Temperature measured along the PNSD (deg C).';
+comment on column observations_pnsd.relative_humidity is 'AQR3 OMP_15 RelativeHumidity measured along the PNSD (%).';
+comment on column observations_pnsd.pressure is 'AQR3 OMP_16 Pressure measured along the PNSD (hPa).';
+comment on column observations_pnsd.data_changed_at is
+    'When value or validity last changed, or the row was inserted. Drives the OMP ResultTime.';
+
+create index if not exists idx_observations_pnsd_spid_ft
+    on observations_pnsd (sampling_point_id, from_time);
 
 create index if not exists idx_obs_spoid_year
     on observations (sampling_point_id, date_trunc('year'::text, from_time));
@@ -1824,6 +1883,26 @@ BEGIN
 END;
 $$;
 
+-- touched / data_changed_at, as raven_observations_set_timestamp does for
+-- observations (which also watches scaled_value, a column PNSD does not have).
+create or replace function raven_observations_pnsd_set_timestamp() returns trigger
+    language plpgsql
+as
+$$
+BEGIN
+    NEW.touched := now();
+    IF TG_OP = 'INSERT' THEN
+        NEW.data_changed_at := COALESCE(NEW.data_changed_at, now());
+    ELSIF (NEW.value, NEW.observationvalidity_id)
+          IS DISTINCT FROM (OLD.value, OLD.observationvalidity_id) THEN
+        NEW.data_changed_at := now();
+    ELSE
+        NEW.data_changed_at := OLD.data_changed_at;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
 -- Trigger: prevent changes to verified observations
 create or replace function raven_observations_check_verification() returns trigger
     language plpgsql
@@ -1942,6 +2021,18 @@ execute procedure raven_observations_check_verification();
 create trigger raven_timeserie_update_time_trigger
     after insert
     on observations
+    for each row
+execute procedure raven_timeserie_update_time();
+
+create trigger raven_observations_pnsd_set_timestamp_trigger
+    before insert or update
+    on observations_pnsd
+    for each row
+execute procedure raven_observations_pnsd_set_timestamp();
+
+create trigger raven_observations_pnsd_update_time_trigger
+    after insert or update
+    on observations_pnsd
     for each row
 execute procedure raven_timeserie_update_time();
 
@@ -2720,5 +2811,7 @@ values ('4.502.11', 'baseline: schema.sql embodies migrations 001-011'),
        ('4.502.42', 'baseline: schema.sql declares settings.default_palette and '
                     'settings.show_palette_switcher (migration 042)'),
        ('4.502.43', 'baseline: schema.sql declares sampling_points.data_from_time/data_to_time '
-                    'and the trigger that keeps them (migration 043)')
+                    'and the trigger that keeps them (migration 043)'),
+       ('4.502.44', 'baseline: schema.sql declares observations_pnsd, eea_pnsdinversion and '
+                    'sampling_points.pnsd_inversion_id (migration 044)')
 on conflict (version) do nothing;

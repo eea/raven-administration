@@ -31,6 +31,7 @@ export const HELP = {
   station: { help: "AQR3 SPO_05 StationEoICode. The station this point belongs to. A station reported to the EEA keeps its EoI code unchanged for good, even after a significant relocation; a station outside the obligation has none, and then none of its sampling points are reportable either. A station goes inactive when all of its sampling points are." },
   pollutant: { help: "AQR3 SPO_04 PollutantId. The pollutant measured, from the EEA pollutant vocabulary. One pollutant per sampling point — a second pollutant needs a second point.\nLeave it empty when the component has no EEA term at all: the local component is then recorded by the sampling-point-extended plugin, and the series is not reportable. That is different from switching EEA Reporting off, which is a decision about a series that could be reported." },
   report_to_eea: { help: "Whether this series is part of the EEA reporting obligation. Combined with the station's own setting — a station switched off takes all of its sampling points with it, whatever they say.\nSwitch a single series off for something measured at a reporting station that is not part of the obligation: a colocated research instrument, a meteorological parameter." },
+  pnsd_inversion: { help: "AQR3 OMP_17 Inversion. For a PNSD (particle number size distribution) series only: the inversion method that turns the instrument's mobility spectrum into a size distribution. Leave empty for every other pollutant." },
   sampling_point_reference_id: { help: "AQR3 SPO_03 SamplingPointReferenceId, in the mandatory format SPOref_<StationEoICode>_<PollutantId as 4 digits>_<n>, e.g. SPOref_DU0001_0005_1. Unique within the reporting country; it can serve as a code list of its own.\nLeave it empty to have it generated from the station and pollutant. Clear it after moving the point to another station or pollutant." },
 
   // SPL -- the location characteristics, which are per period
@@ -40,8 +41,8 @@ export const HELP = {
   sampling_point_category: { help: "AQR3 SPL_06 SamplingPointCategory. Why the sampling point was placed. The guide lists traffic, background, industrial, port, airport, residential heating and multisource.\nEEA's provisional QC pairs this with Hotspot: a background site is expected not to be a hotspot." },
   hotspot: { help: "AQR3 SPL_07 Hotspot. Whether this sampling point sits at an air pollution hotspot — in the directive's sense, a location in the zone with the highest concentrations the population is exposed to, over a period significant against the averaging period of the limit value.\nSet here it is the sampling point's default; Locations can override it for a period, and the export prefers the override.\nDirective (EU) 2024/2881, Art. 4(27) — click to open.", helpHref: AAQD },
   supersite: { help: "AQR3 SPL_08 Supersite. Whether the site is classified as a “super site” for advanced monitoring." },
-  latitude: { help: "AQR3 SPL_09 Latitude. Decimal degrees. The export quantises to four decimals, the scale AQR3 declares." },
-  longitude: { help: "AQR3 SPL_10 Longitude. Decimal degrees. The export quantises to four decimals, the scale AQR3 declares." },
+  latitude: { help: "AQR3 SPL_09 Latitude. Decimal degrees. The export quantises to six decimals, the scale AQR3 declares." },
+  longitude: { help: "AQR3 SPL_10 Longitude. Decimal degrees. The export quantises to six decimals, the scale AQR3 declares." },
   altitude: { help: "AQR3 SPL_11 Altitude. Metres above sea level." },
   inlet_height: { help: "AQR3 SPL_12 InletHeight. Height of the sampling inlet above ground, in metres." },
   building_distance: { help: "AQR3 SPL_13 BuildingDistance. Horizontal distance from the inlet to the nearest building, in metres." },

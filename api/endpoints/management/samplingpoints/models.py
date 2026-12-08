@@ -37,6 +37,8 @@ class SamplingPointsModel(RavenBaseModel):
     # Intent, ANDed with the station's own flag. Defaults true so an existing client
     # that does not send the field keeps the behaviour it had before the flag existed.
     report_to_eea: bool = True
+    # AQR3 OMP_17 Inversion (aq/PNSDinversion), for a PNSD series only. Migration 044.
+    pnsd_inversion_id: Optional[str] = None
 
     @field_validator('id', mode='before')
     @classmethod
