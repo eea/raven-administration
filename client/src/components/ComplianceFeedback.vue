@@ -1,4 +1,5 @@
 <script setup>
+import { computed } from "vue";
 import { useRouter } from "vue-router";
 
 // What the last Recalculate compliance did, shown on Dataflow and on the Compliance
@@ -14,7 +15,7 @@ import { useRouter } from "vue-router";
 //                                      the Assessment data link(s) that disagree
 //   incomplete_regime, malformed_regime_id  the regime
 
-defineProps({ summary: { type: Object, required: true } });
+const props = defineProps({ summary: { type: Object, required: true } });
 const emit = defineEmits(["dismiss"]);
 
 const router = useRouter();
@@ -22,6 +23,15 @@ const openRows = (name, keys, query = {}) => {
   const focus = (keys ?? []).filter(Boolean).join(",");
   router.push({ name, query: focus ? { ...query, focus } : query });
 };
+const outOfScopeGroups = computed(() => {
+  const labels = props.summary.out_of_scope_labels ?? {};
+  const groups = {};
+  for (const p of props.summary.out_of_scope_points ?? []) {
+    for (const code of p.reasons ?? []) (groups[code] ??= []).push(p);
+  }
+  return Object.keys(labels).filter((c) => groups[c])
+    .map((code) => ({ code, label: labels[code], points: groups[code] }));
+});
 const isModel = (id) => /^(MOD|OBE)_/.test(id ?? "");
 const openMethod = (entry) => {
   const links = entry.assessment_data_ids ?? (entry.assessment_data_id ? [entry.assessment_data_id] : []);
@@ -45,10 +55,24 @@ const openMethod = (entry) => {
       {{ count }} skipped — {{ summary.skipped_labels?.[code] ?? code }}.
     </div>
 
-    <div v-if="summary.out_of_scope" class="text-nord3">
-      {{ summary.out_of_scope }} sampling point(s) left out as not part of the EEA
-      reporting obligation. These are the same rows SamplingPoint.csv omits.
-    </div>
+    <!-- Linked points outside the EEA reporting scope, grouped by the check they fail;
+         a point failing two checks is under both. Older servers send only the count. -->
+    <details v-if="summary.out_of_scope" class="text-nord3">
+      <summary class="cursor-pointer">
+        {{ summary.out_of_scope }} linked sampling point(s) left out: not part of the EEA reporting
+        obligation. The AQR3 export leaves them out too.
+      </summary>
+      <div v-for="g in outOfScopeGroups" :key="g.code" class="mt-1 ml-4">
+        <div>{{ g.points.length }} — {{ g.label }}:</div>
+        <ul class="ml-4 text-xs">
+          <li v-for="p in g.points" :key="p.sampling_point_id">
+            <a class="text-nord10 hover:underline cursor-pointer" @click="openRows('SamplingPoints', [p.sampling_point_id])">
+              {{ p.sampling_point_id }}</a>
+            <span v-if="p.station_name || p.pollutant"> ({{ [p.station_name, p.pollutant].filter(Boolean).join(", ") }})</span>
+          </li>
+        </ul>
+      </div>
+    </details>
 
     <!-- The one outcome a count cannot convey: a regime that reports nothing at all
          while still being declared in AssessmentRegimeZone. -->

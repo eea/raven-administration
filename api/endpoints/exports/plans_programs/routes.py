@@ -83,9 +83,13 @@ def export_exceedances_plans_programs():
             # today, one whose pollutant contradicts the regime it is linked to. Each
             # carries a `code` and a `reason`.
             "skipped": [...],
-            # How many sampling points were left out as not part of the EEA reporting
-            # obligation (report_to_eea, migration 022).
+            # Linked sampling points left out as not part of the EEA reporting
+            # obligation (report_to_eea, migration 022, or no EoI code): how many, and
+            # each with the codes of the checks it fails (labels in out_of_scope_labels).
             "out_of_scope": 0,
+            "out_of_scope_points": [{"sampling_point_id": "...", "station_name": "...",
+                                     "pollutant": "NO2", "reasons": ["st_not_reported"]}],
+            "out_of_scope_labels": {"st_not_reported": "..."},
             "zone_summaries": [...]
         }
     

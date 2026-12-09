@@ -54,6 +54,15 @@ logger = logging.getLogger(__name__)
 _IN_SCOPE = ('sp.report_to_eea AND st.report_to_eea '
              'AND sp.pollutant_id > 0 AND st.station_eoi_code IS NOT NULL')
 
+# Why a linked sampling point is outside _IN_SCOPE, one code per half of it. Keys are
+# the column names of the out-of-scope query in _query_exceedances.
+OUT_OF_SCOPE_LABELS = {
+    'sp_not_reported': 'the sampling point is not marked Report to EEA',
+    'st_not_reported': 'its station is not marked Report to EEA',
+    'no_eoi_code': 'its station has no EoI code',
+    'not_eea_pollutant': 'its pollutant is not an EEA pollutant',
+}
+
 # Was this method assessing this regime during the reporting year?
 #
 # NULL on either bound reads as unbounded, which is what makes a link written before
@@ -295,7 +304,10 @@ class PlansAndProgramsExport:
             "exceedances": formatted_exceedances,
             "zone_summaries": zone_summaries,
             "skipped": [s.as_dict() for s in skipped],
-            "out_of_scope": out_of_scope,
+            # The count stays for the raven-plan-program wizard; the points say which.
+            "out_of_scope": len(out_of_scope),
+            "out_of_scope_points": out_of_scope,
+            "out_of_scope_labels": OUT_OF_SCOPE_LABELS,
         }
     
     # IsExceedance in this payload's own literal domain ('yes'/'no'/'unknown'),
@@ -621,13 +633,35 @@ class PlansAndProgramsExport:
         self.cursor.execute(build(_IN_SCOPE), params)
         rows = self.cursor.fetchall()
 
-        # The same row set with the scope predicate negated, counted rather than
-        # returned: a recalculation that quietly produces fewer rows than last time is
-        # worse than one that says how many sampling points it left out and why. Sharing
-        # the query text is what keeps the two halves in step.
+        # The same row set with the scope predicate negated: a recalculation that quietly
+        # produces fewer rows than last time is worse than one that says which sampling
+        # points it left out and why. Sharing the query text is what keeps the two halves
+        # in step. Only linked points are named -- a point assessing no regime would not
+        # produce a row anyway -- one entry per point, with every check it fails.
         excluded = build(f'NOT ({_IN_SCOPE})', models_sql='false')
-        self.cursor.execute(f'SELECT count(*) AS n FROM ({excluded}) excluded', params)
-        out_of_scope = self.cursor.fetchone()['n']
+        self.cursor.execute(f"""
+            SELECT sp.id AS sampling_point_id,
+                   st.name AS station_name,
+                   COALESCE(NULLIF(p.notation, ''), p.label) AS pollutant,
+                   NOT COALESCE(sp.report_to_eea, false) AS sp_not_reported,
+                   NOT COALESCE(st.report_to_eea, false) AS st_not_reported,
+                   st.station_eoi_code IS NULL AS no_eoi_code,
+                   NOT COALESCE(sp.pollutant_id > 0, false) AS not_eea_pollutant
+              FROM sampling_points sp
+              JOIN stations st ON st.id = sp.station_id
+              LEFT JOIN eea_pollutants p ON p.id = sp.pollutant_id
+             WHERE sp.id IN (SELECT sampling_point_id FROM ({excluded}) excluded
+                              WHERE assessment_data_id IS NOT NULL)
+             ORDER BY st.name, sp.id""", params)
+        out_of_scope = []
+        for row in self.cursor.fetchall():
+            reasons = [code for code in OUT_OF_SCOPE_LABELS if row[code]]
+            out_of_scope.append({
+                'sampling_point_id': row['sampling_point_id'],
+                'station_name': row['station_name'],
+                'pollutant': row['pollutant'],
+                'reasons': reasons,
+            })
 
         return rows, out_of_scope
     

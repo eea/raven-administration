@@ -379,6 +379,8 @@ def persist_compliance(cursor, reporting_year, directive=None, pollutants=None, 
         'skipped_labels': {code: SKIP_LABELS.get(code, code) for code in by_reason},
         'skipped': sample,
         'out_of_scope': result.get('out_of_scope', 0),
+        'out_of_scope_points': result.get('out_of_scope_points', []),
+        'out_of_scope_labels': result.get('out_of_scope_labels', {}),
         'regimes_without_rows': silenced,
     }
 
