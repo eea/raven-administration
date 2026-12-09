@@ -3,6 +3,7 @@ import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import Popup from "../../../components/Popup.vue";
 import DataTable from "../../../components/DataTable.vue";
+import HelpText from "../../../components/HelpText.vue";
 import Eventy from "../../../helpers/eventy";
 import Service from "./service";
 
@@ -18,7 +19,7 @@ import Service from "./service";
 // Writes through insert-many: all or nothing, insert only, an existing link is never
 // touched.
 //
-// Embedded (Management -> Assessment setup, step 2) it renders without the popup, takes
+// Embedded (Management -> Assessment, step 2) it renders without the popup, takes
 // its year from the page, and Back / Next switch the page's tabs.
 
 const props = defineProps({
@@ -136,24 +137,27 @@ const wrapAttrs = computed(() => (props.embedded
 const back = () => {
   if (props.embedded) return emit("back");
   emit("close");
-  router.push({ name: "AssessmentSetup", query: { year: year.value, step: 1 } });
+  router.push({ name: "Assessment", query: { year: year.value, step: 1 } });
 };
 const next = () => {
   if (props.embedded) return emit("next");
   emit("close");
-  router.push({ name: "AssessmentSetup", query: { year: year.value, step: 3 } });
+  router.push({ name: "Assessment", query: { year: year.value, step: 3 } });
 };
 </script>
 
 <template>
   <component :is="embedded ? 'div' : Popup" v-bind="wrapAttrs" @on-close="emit('close')">
-    <p class="text-xs text-nord3 mb-3 shrink-0">
-      For each assessment regime of the year, the reporting sampling points that measure its pollutant and
-      whose station lies <strong>inside the regime's zone</strong>, not linked yet. Select rows to link only
-      those; with nothing selected, all listed are linked. Models have no location — link them per regime
-      <template v-if="embedded">from step 1: right-click a regime under <em>Existing regimes</em>.</template>
-      <template v-else>from <em>Assessment regimes → Linked sampling points / models</em>.</template>
-    </p>
+    <help-text class="mb-3 shrink-0" storage-key="generate-links">
+      Reporting sampling points inside each regime's zone that measure its pollutant but are not linked yet.
+      Select rows to link only those, or link them all.
+      <template #more>
+        Zones may overlap, so a point can be listed for several regimes. Models have no location and are not
+        listed here: link them per regime
+        <template v-if="embedded">from the regimes list (right-click a regime).</template>
+        <template v-else>from <em>Assessment regimes → Linked sampling points / models</em>.</template>
+      </template>
+    </help-text>
 
     <div class="flex gap-3 items-end mb-3 shrink-0">
       <div v-if="!embedded">
@@ -186,11 +190,11 @@ const next = () => {
 
     <div class="border-t border-gray-300 mt-3 shrink-0"></div>
     <div class="flex justify-end pt-2 gap-4 shrink-0">
-      <button class="button mr-auto" @click="back">← Regimes</button>
+      <button v-if="!embedded" class="button mr-auto" @click="back">← Regimes</button>
       <button class="button" :disabled="!canLink" @click="onLink">
         {{ saving ? "Linking..." : "Link" }}
       </button>
-      <button class="button" :class="linked ? 'bg-nord14/30' : ''" @click="next"
+      <button v-if="!embedded" class="button" :class="linked ? 'bg-nord14/30' : ''" @click="next"
               title="Recalculate ComplianceAssessmentMethod for the year">
         Next: calculate compliance →
       </button>

@@ -16,7 +16,7 @@ import CmdK from "../CmdK.vue";
 import { focusKeys, focusRows } from "../../helpers/focusRows";
 
 // changed: a row was added, saved, deleted or imported -- for a page that shows a
-// summary of the same table next to it (Assessment setup).
+// summary of the same table next to it (Assessment).
 const emit = defineEmits(["context-menu-action", "changed"]);
 
 const props = defineProps({
@@ -45,7 +45,7 @@ const props = defineProps({
     type: Boolean,
     default: false
   },
-  // Shown inside another page (Assessment setup) rather than as a page of its own: no
+  // Shown inside another page (Assessment) rather than as a page of its own: no
   // page padding, so the table runs to the host's edges, and no `relative`, so this
   // manager's popups are placed against the host page and cover its content area
   // instead of being clipped to the embedded box.
@@ -154,11 +154,11 @@ const keyOf = (row) => Object.fromEntries(cmp_keyProps.value.map((k) => [k, row?
 const route = useRoute();
 const router = useRouter();
 
-// Opened from Assessment setup ("Open as full page", ?from=setup): offer the way back,
+// Opened from Assessment ("Open as full page", ?from=setup): offer the way back,
 // to the same year, step and table view.
 const backToSetup = computed(() => !props.embedded && route.query.from === "setup");
 const goBackToSetup = () => router.push({
-  name: "AssessmentSetup",
+  name: "Assessment",
   query: { year: route.query.year, step: route.query.step, view: "table" }
 });
 const gridApi = ref(null);
@@ -268,8 +268,8 @@ const { toggleableProps, hiddenCols, toggleCol } = useColumnVisibility(cmp_prope
     <CmdK v-model="q" :result-count="filteredList.length" />
 
     <tool-bar :title="name" v-model:q="q" :show-add="showAddButton" :show-download="showDownloadButton" :show-upload="showUpload" @add-click="showAdd = true" @download-click="onDownload" @upload-click="onUpload">
-      <button v-if="backToSetup" class="button order-first flex items-center gap-1 mr-2" title="Back to Assessment setup" @click="goBackToSetup">
-        <icon-back class="text-base" /> Assessment setup
+      <button v-if="backToSetup" class="button order-first flex items-center gap-1 mr-2" title="Back to Assessment" @click="goBackToSetup">
+        <icon-back class="text-base" /> Assessment
       </button>
       <column-picker :properties="toggleableProps" :hidden="hiddenCols" @toggle="toggleCol" />
       <!-- Page-specific toolbar controls: a year selector, a bulk action. -->

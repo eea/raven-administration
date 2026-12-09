@@ -79,11 +79,11 @@ In RAVEN 3 attainments were generated or typed in on the Attainments page, excee
 descriptions were entered on the Exceedances page, and both were reported as dataflow G. In RAVEN 4:
 
 1. **Assessment regimes** get an AQR3 identifier (`ARE_<zone>_<pollutant>_<objective>_…_<year>_<n>`)
-   and a classification year. Management → Assessment setup can generate the missing ones for a
+   and a classification year. Management → Assessment can generate the missing ones for a
    year, proposing the classification from the previous five years.
 2. **Assessment data** links sampling points, models (`MOD_`) or objective estimates (`OBE_`)
    to regimes, each over a period.
-3. **Recalculate compliance** (Dataflow, or Assessment setup step 3) writes the CAM rows:
+3. **Recalculate compliance** (Dataflow, or Assessment step 3) writes the CAM rows:
    exceedance, data coverage, pollution level and the AttainmentId. Figures the calculation
    cannot produce are entered on the Compliance assessment method page and survive
    recalculation.
@@ -195,14 +195,14 @@ The menu groups have the same names in both versions. Their contents differ:
 
 | Group | RAVEN 3 | RAVEN 4 |
 |---|---|---|
-| Management | Authorities, Zones, Networks, Stations, Sampling Points, Processes, Samples, Observing Capabilities, Assessment Regimes, Attainments, Exceedances | **Documents**, Authorities, Zones, Networks, Stations, Sampling Points (now with samples), **Sampling Processes** (processes and observing capabilities), **Assessment setup** (instead of Assessment Regimes, Attainments and Exceedances), **Spatial Representativeness**, **Models / OBE**, **Pollution Level Adjustments** |
+| Management | Authorities, Zones, Networks, Stations, Sampling Points, Processes, Samples, Observing Capabilities, Assessment Regimes, Attainments, Exceedances | **Documents**, Authorities, Zones, Networks, Stations, Sampling Points (now with samples), **Sampling Processes** (processes and observing capabilities), **Assessment** (instead of Assessment Regimes, Attainments and Exceedances), **Spatial Representativeness**, **Models / OBE**, **Pollution Level Adjustments** |
 | Data | Latest data, Historical data, Dataflow, Map | **Dashboard**, Latest data, Historical data, Dataflow, **Statistics**, **Exceedances**, Map, **R Notebook** |
 | Import process | Manual import, Auto validate, Convert, Calculate, Scale | The same, plus **Groups** (sampling point groups) |
 | Quality control | Validate, Verify | Validate, Verify. Every change is recorded in the observation log and can be viewed per timestamp. |
 | Misc | Settings, Pre aggregation, Local AQI, Notifications | The same, plus **Plugins** and **Finish the upgrade** |
 | Access | Users, Groups | Users, Groups. Groups have more permissions; see [5](#5-users-groups-and-permissions). |
 
-Three RAVEN 4 pages have no menu entry. They open from Assessment setup: Assessment regime
+Three RAVEN 4 pages have no menu entry. They open from Assessment: Assessment regime
 zones, Assessment data and Compliance assessment method.
 
 **Exceedances moved.** RAVEN 3's Management → Exceedances was where exceedance descriptions

@@ -18,7 +18,7 @@ import IconGenerate from "~icons/material-symbols/wand-stars";
 // point, a MOD_ model or an OBE_ one (methodKind.js). The wand opens step 2 of the
 // assessment setup wizard, which links the sampling points inside each regime's zone.
 
-// embedded: shown inside Management -> Assessment setup, which has the linker itself.
+// embedded: shown inside Management -> Assessment, which has the linker itself.
 const props = defineProps({ embedded: { type: Boolean, default: false } });
 const emit = defineEmits(["changed"]);
 
@@ -76,7 +76,7 @@ onMounted(async () => {
            :crud-component="AssessmentDataCrud" :embedded="embedded" :initial-add="initialAdd"
            @changed="emit('changed')">
     <template v-if="!embedded" #toolbar>
-      <CircleHover class="ml-1 self-center" title="Link sampling points by zone (also on Management → Assessment setup)"
+      <CircleHover class="ml-1 self-center" title="Link sampling points by zone (also on Management → Assessment)"
                    @click="showGenerate = true">
         <icon-generate class="text-nord10 text-base self-center" />
       </CircleHover>

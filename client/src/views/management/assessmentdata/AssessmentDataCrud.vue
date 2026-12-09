@@ -123,7 +123,7 @@ const handleSave = () => {
               {{ suggest.sampling_point.station_name }} · {{ suggest.sampling_point.pollutant }} —
               <template v-if="!suggest.regimes.length">
                 no assessment regime for {{ suggest.sampling_point.pollutant }}<template v-if="suggest.year"> in {{ suggest.year }}</template>.
-                Generate one on Management → Assessment setup (step 1), or leave this point out of compliance.
+                Generate one on Management → Assessment (step 1), or leave this point out of compliance.
               </template>
               <template v-else>
                 the {{ suggest.year ?? "" }} regimes for its pollutant.

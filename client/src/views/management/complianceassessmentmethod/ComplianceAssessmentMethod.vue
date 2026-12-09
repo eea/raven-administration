@@ -14,7 +14,7 @@ import IconRecalculate from "~icons/material-symbols/wand-stars";
 // delete; AQR3 retracts a row with the Deletion flag, which is editable. See
 // pageOptions.js for what is and is not editable.
 
-// embedded: shown inside Management -> Assessment setup for its year. That page owns
+// embedded: shown inside Management -> Assessment for its year. That page owns
 // the year and the recalculation, so neither is offered here.
 const props = defineProps({
   embedded: { type: Boolean, default: false },
@@ -85,7 +85,7 @@ const recalculate = async () => {
   }
 };
 
-const back = () => router.push({ name: "AssessmentSetup", query: { year: year.value, step: 3 } });
+const back = () => router.push({ name: "Assessment", query: { year: year.value, step: 3 } });
 </script>
 
 <template>
@@ -117,7 +117,7 @@ const back = () => router.push({ name: "AssessmentSetup", query: { year: year.va
           regimes and their linked sampling points and models. The year's rows are rebuilt; the columns you
           maintain by hand (PollutionLevel, MQI, Deletion and the others editable here) are kept.
         </div>
-        <button class="button" @click="back">Assessment setup</button>
+        <button class="button" @click="back">Assessment</button>
         <button class="button" :disabled="running" @click="recalculate">Recalculate {{ year }}</button>
         <button class="button" @click="confirming = false">Cancel</button>
       </div>

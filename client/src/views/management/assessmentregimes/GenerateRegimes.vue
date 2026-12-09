@@ -3,6 +3,7 @@ import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import Popup from "../../../components/Popup.vue";
 import DataTable from "../../../components/DataTable.vue";
+import HelpText from "../../../components/HelpText.vue";
 import Eventy from "../../../helpers/eventy";
 import Service from "./service";
 
@@ -20,7 +21,7 @@ import Service from "./service";
 // (core/eea/assessment_threshold.py). It is editable, limited to what the objective
 // allows; the reasoning is in the row's tooltip.
 //
-// Embedded (Management -> Assessment setup, step 1) it renders without the popup, takes
+// Embedded (Management -> Assessment, step 1) it renders without the popup, takes
 // its year from the page and loads straight away; Next is then the page's tab switch.
 
 const props = defineProps({
@@ -101,7 +102,7 @@ const load = async () => {
     const found = await Service.candidates(year.value, measuredOnly.value ? "measured" : "all");
     rows.value = found.map((r) => ({ ...r, chosen_threshold: r.proposed_threshold_exceedance ?? "" }));
     loaded.value = true;
-    emit("counted", rows.value.length);
+    emit("counted", rows.value.length, measuredOnly.value ? "measured" : "all");
     if (rows.value.length === 0 && !props.embedded) {
       Eventy.showHideMessage(`Every combination already has a regime for ${year.value}`, "success", 4000);
     }
@@ -159,19 +160,21 @@ const wrapAttrs = computed(() => (props.embedded
 const next = () => {
   if (props.embedded) return emit("next");
   emit("close");
-  router.push({ name: "AssessmentSetup", query: { year: year.value, step: 2 } });
+  router.push({ name: "Assessment", query: { year: year.value, step: 2 } });
 };
 </script>
 
 <template>
   <component :is="embedded ? 'div' : Popup" v-bind="wrapAttrs" @on-close="emit('close')">
-    <p class="text-xs text-nord3 mb-3 shrink-0">
-      Zone x environmental objective combinations (EEA vocabulary) that have <strong>no regime yet</strong>
-      for the classification year. The AssessmentRegimeId is derived server-side. The classification is
-      proposed from the five previous years measured inside the zone against the directive's assessment
-      thresholds — hover it for the reasoning, click it to change it. Select rows to generate only those;
-      with nothing selected, all listed combinations are generated.
-    </p>
+    <help-text class="mb-3 shrink-0" storage-key="generate-regimes">
+      Zone and objective combinations with <strong>no regime</strong> for {{ year }}. Select rows to generate
+      only those, or generate them all.
+      <template #more>
+        The AssessmentRegimeId is derived server-side. The classification is proposed from the five previous
+        years measured inside the zone against the directive's assessment thresholds: hover it for the
+        reasoning, click it to change it.
+      </template>
+    </help-text>
 
     <div class="flex gap-3 items-end mb-3 shrink-0">
       <div v-if="!embedded">
@@ -181,9 +184,9 @@ const next = () => {
         </select>
       </div>
       <label class="flex items-center gap-1 text-sm self-center mt-4 cursor-pointer"
-             title="A pollutant counts when a reporting sampling point measuring it has its station inside the zone, or a model exists for it">
+             title="Keeps a pollutant when a reporting sampling point measuring it has its station inside the zone, or a model exists for it (models have no location, so they count in every zone). Also leaves out the margin-of-tolerance objectives, which lapsed in 2015. Untick to list every combination.">
         <input type="checkbox" v-model="measuredOnly" :disabled="loading || saving" @change="embedded && load()" />
-        Only pollutants measured in the zone
+        Only pollutants assessed in the zone (measured or modelled)
       </label>
       <button class="button" @click="load" :disabled="loading || saving">
         {{ loading ? "Loading..." : embedded ? "Refresh" : "Find missing" }}
@@ -224,7 +227,7 @@ const next = () => {
       <button class="button" :disabled="!canGenerate" @click="onGenerate">
         {{ saving ? "Generating..." : "Generate" }}
       </button>
-      <button class="button" :class="generated ? 'bg-nord14/30' : ''" @click="next"
+      <button v-if="!embedded" class="button" :class="generated ? 'bg-nord14/30' : ''" @click="next"
               title="Link the sampling points inside each regime's zone">
         Next: link sampling points →
       </button>

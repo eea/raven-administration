@@ -39,7 +39,7 @@ import ISR from "~icons/tabler/radar-2";
 import IModels from "~icons/tabler/cpu";
 import IPLA from "~icons/tabler/adjustments-horizontal";
 import ICAM from "~icons/tabler/scale";
-import IAssessmentSetup from "~icons/tabler/wand";
+import IAssessment from "~icons/tabler/wand";
 import IDashboard from "~icons/tabler/layout-dashboard";
 import ILatest from "~icons/tabler/clock-bolt";
 import IHistorical from "~icons/tabler/chart-line";
@@ -88,7 +88,7 @@ const ITEM_ICONS = {
   Models: IModels,
   PollutionLevelAdjustment: IPLA,
   ComplianceAssessmentMethod: ICAM,
-  AssessmentSetup: IAssessmentSetup,
+  Assessment: IAssessment,
   Dashboard: IDashboard,
   Latest: ILatest,
   Historical: IHistorical,
@@ -168,7 +168,7 @@ const getmodules = () => {
         { name: "Sampling Processes", comp: "Processes", show: jwt.management },
         // Regimes, their assessment data and CAM in one page. The three raw tables are
         // collapsed sections inside it; their routes remain for deep links (?focus=).
-        { name: "Assessment setup", comp: "AssessmentSetup", show: jwt.management && jwt.allnetworks },
+        { name: "Assessment", comp: "Assessment", show: jwt.management && jwt.allnetworks },
         { name: "Spatial Representativeness", comp: "SpatialRepresentativeness", show: jwt.management },
         { name: "Models / OBE", comp: "Models", show: jwt.management && jwt.allnetworks },
         { name: "Pollution Level Adjustments", comp: "PollutionLevelAdjustment", show: jwt.management && jwt.allnetworks }

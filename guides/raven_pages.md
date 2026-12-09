@@ -15,12 +15,12 @@ items and columns do not appear. Where a page has a plugin extension point, the 
 Quality control, Misc and Access. Each item appears only if the user's group has the right
 claim (see [Permissions and menu items](#permissions-and-menu-items)).
 Three management pages have no menu entry of their own: Assessment regime zones, Assessment
-data and Compliance assessment method. You reach them from Assessment setup or by a direct link.
+data and Compliance assessment method. You reach them from Assessment or by a direct link.
 
 ## Contents
 
 1. [App shell and login](#1-app-shell-and-login)
-2. [Management](#2-management): Documents, Authorities, Zones, Networks, Stations, Sampling Points, Sampling Processes, Assessment regime zones, Assessment data, Assessment setup, Compliance assessment method, Spatial Representativeness, Models / OBE, Pollution Level Adjustments
+2. [Management](#2-management): Documents, Authorities, Zones, Networks, Stations, Sampling Points, Sampling Processes, Assessment regime zones, Assessment data, Assessment, Compliance assessment method, Spatial Representativeness, Models / OBE, Pollution Level Adjustments
 3. [Data](#3-data): Dashboard, Latest, Historical, Dataflow, Statistics, Exceedances, Map, R Notebook
 4. [Import process, quality control, misc and access](#4-import-process-quality-control-misc-and-access): Manual import, Auto validate, Convert, Calculate, Scale, Groups, Validate, Verify, Settings, Pre aggregation, Local AQI, Notifications, Plugins, Finish the upgrade, Users, Access groups, Forbidden, 404
 
@@ -96,7 +96,7 @@ Layout: a progress bar, toast messages, the session expiry banner, the **sidebar
 
 The AQR3 table codes used below are AUT, STA, SPO, SPL, SPP, MOE, MRI, MRE, ZGE, ARZ, CAM, SRS, SRI, SRE, ADJ and DOC.
 
-**Menu placement.** The sidebar's **Management** group lists Documents, Authorities, Zones, Networks, Stations, Sampling Points, Sampling Processes, Assessment setup, Spatial Representativeness, Models / OBE and Pollution Level Adjustments. **Assessment regime zones**, **Assessment data** and **Compliance assessment method** have no menu entry of their own. You reach them inside Assessment setup (each step's "table" view, or "Open as full page"), through deep links (`?focus=`), or by typing the route.
+**Menu placement.** The sidebar's **Management** group lists Documents, Authorities, Zones, Networks, Stations, Sampling Points, Sampling Processes, Assessment, Spatial Representativeness, Models / OBE and Pollution Level Adjustments. **Assessment regime zones**, **Assessment data** and **Compliance assessment method** have no menu entry of their own. You reach them inside Assessment (each step's "table" view, or "Open as full page"), through deep links (`?focus=`), or by typing the route.
 
 **Permission claims** (JWT). `management` shows a page. `management && allnetworks` shows it only to users who can see all networks. The API sometimes asks for more than the menu does. Those cases are listed under each page.
 
@@ -127,8 +127,8 @@ Most pages use the same layout: a toolbar, an AG Grid table and a create/edit di
   - **Delete**, which asks "Are you sure you want to delete?"
   - Page-specific items
   - Always present: **Copy cell value**, **Copy rows as CSV** and **Copy headers as CSV** (to the clipboard).
-- **Deep link `?focus=<key>[,<key>…]`** selects, highlights (yellow) and scrolls to those rows, and clears the search box first. A composite key is written as its values joined with `|`. If the row is missing, a warning toast appears. Compliance feedback links on Dataflow and Assessment setup use this.
-- **`?from=setup`**: when a page is opened from Assessment setup ("Open as full page"), an **← Assessment setup** button appears in the toolbar and returns to the same year, step and table view.
+- **Deep link `?focus=<key>[,<key>…]`** selects, highlights (yellow) and scrolls to those rows, and clears the search box first. A composite key is written as its values joined with `|`. If the row is missing, a warning toast appears. Compliance feedback links on Dataflow and Assessment use this.
+- **`?from=setup`**: when a page is opened from Assessment ("Open as full page"), an **← Assessment** button appears in the toolbar and returns to the same year, step and table view.
 
 **Create/Edit dialog** (generic)
 - Titled "Create <Entity>" or "Edit <Entity>".
@@ -478,8 +478,8 @@ Most pages use the same layout: a toolbar, an AG Grid table and a create/edit di
 
 </details>
 
-- **Purpose:** Assessment regimes: zone × pollutant × environmental objective × classification year. Feeds AQR3 **ARZ** (AssessmentRegimeZone). This is the raw table behind step 1 of Assessment setup.
-- **Required permission:** No menu entry. Reach it from Assessment setup (shown for `management && allnetworks`). The API requires `management` + `allnetworks`.
+- **Purpose:** Assessment regimes: zone × pollutant × environmental objective × classification year. Feeds AQR3 **ARZ** (AssessmentRegimeZone). This is the raw table behind step 1 of Assessment.
+- **Required permission:** No menu entry. Reach it from Assessment (shown for `management && allnetworks`). The API requires `management` + `allnetworks`.
 - **Features:**
   - Grid, search, Add, Edit and Delete.
   - **No Download and no Upload.** The service has neither.
@@ -487,14 +487,14 @@ Most pages use the same layout: a toolbar, an AG Grid table and a create/edit di
   - **Auto-derived Id.** Leave Id empty and the API builds `ARE_<ZoneId>_<PollutantId>_<ObjectiveType>_<ProtectionTarget>_<ReportingMetric>_<ClassificationYear>_<idx>`. A typed Id must match that mandatory format. The Id cannot be edited afterwards.
   - Threshold Exceedance is validated against the classifications the objective allows.
   - Toolbar **wand icon** ("Generate regimes for a year") opens the **Generate assessment regimes** popup:
-    - **Classification Year** (current year and five back) and the **Only pollutants measured in the zone** checkbox.
+    - **Classification Year** (current year and five back) and the **Only pollutants assessed in the zone (measured or modelled)** checkbox.
     - **Find missing** lists zone × objective combinations without a regime, with columns Zone Code, Zone, Pollutant, Objective Type, Protection Target, Reporting Metric and Points in zone.
     - An editable **Classification** column is proposed from the previous five years against the assessment thresholds. Hover to see the reasoning; click to change it.
     - Optional **Classification Document**.
     - Select rows and click **Generate** (with nothing selected, all listed rows are generated).
-    - **Next: link sampling points →** goes to Assessment setup step 2.
+    - **Next: link sampling points →** goes to Assessment step 2.
     - Opening the page with `?wizard=1&year=` opens this popup directly.
-  - Context menu **Linked sampling points / models** opens the links dialog (described under Assessment setup). It lists, edits and deletes links, and **Add sampling points / models…** multi-links them.
+  - Context menu **Linked sampling points / models** opens the links dialog (described under Assessment). It lists, edits and deletes links, and **Add sampling points / models…** multi-links them.
 - **Fields:**
 
 | Field | DB column | Mandatory |
@@ -523,8 +523,8 @@ Most pages use the same layout: a toolbar, an AG Grid table and a create/edit di
 ### Assessment data — `/management/assessmentdata`
 ![Assessment data](assets/screenshots/management_assessmentdata.png)
 
-- **Purpose:** Records which assessment methods (sampling points, MOD_ models, OBE_ estimates) assess which regime, over which period. It is not an AQR3 table itself. It is the junction from which **CAM** (ComplianceAssessmentMethod, CAM_05/CAM_07) is derived. This is the raw table behind step 2 of Assessment setup.
-- **Required permission:** No menu entry. Reach it via Assessment setup. The API requires `management` + `allnetworks`.
+- **Purpose:** Records which assessment methods (sampling points, MOD_ models, OBE_ estimates) assess which regime, over which period. It is not an AQR3 table itself. It is the junction from which **CAM** (ComplianceAssessmentMethod, CAM_05/CAM_07) is derived. This is the raw table behind step 2 of Assessment.
+- **Required permission:** No menu entry. Reach it via Assessment. The API requires `management` + `allnetworks`.
 - **Features:**
   - Grid, search, Add, Edit, Delete, CSV **Upload** and **Download** (per-entity import with form checks; the export is the template).
   - Resolved read-only grid columns: Zone, Pollutant, Objective (type/metric), Assessment Method and Kind. **Check** (hidden by default) shows "⚠" for legacy rows whose method does not fit their type.
@@ -542,7 +542,7 @@ Most pages use the same layout: a toolbar, an AG Grid table and a create/edit di
     - Pick a Classification Year.
     - It lists, for each regime of the year, the reporting sampling points that measure the regime's pollutant, sit at a station inside the zone, and are not yet linked. Type defaults to the previous type or *fixed*.
     - Select rows and click **Link** (with nothing selected, all listed rows are linked).
-    - **← Regimes** and **Next: calculate compliance →** navigate to Assessment setup steps 1 and 3.
+    - **← Regimes** and **Next: calculate compliance →** navigate to Assessment steps 1 and 3.
     - Opening the page with `?wizard=1&year=` opens this popup directly.
 - **Fields:**
 
@@ -561,8 +561,8 @@ Most pages use the same layout: a toolbar, an AG Grid table and a create/edit di
 
 ---
 
-### Assessment setup — `/management/assessmentsetup`
-![Assessment setup](assets/screenshots/management_assessmentsetup.png)
+### Assessment — `/management/assessment`
+![Assessment](assets/screenshots/management_assessmentsetup.png)
 
 <details><summary>More screenshots</summary>
 
@@ -580,20 +580,21 @@ Most pages use the same layout: a toolbar, an AG Grid table and a create/edit di
 
 </details>
 
-- **Purpose:** A three-step wizard on one page that gets a reporting year ready for compliance: regimes (**ARZ**) → assessment-method links (Assessment data) → compliance (**CAM**).
+- **Purpose:** One page that shows and completes a reporting year's assessment: an overview, then regimes (**ARZ**) → assessment-method links (Assessment data) → compliance (**CAM**). (Screenshots are from the earlier "Assessment" layout.)
 - **Required permission:** `management && allnetworks`.
 - **Features:**
   - **Year selector**, covering the current year and five years back. The default is last year. The year is kept in `?year=`.
-  - **Three step tabs** with status badges: ✓ done, ⚠ todo, – blocked, plus a note such as "3 to generate", "12 to link", "2 regime(s) without a method", "not calculated", "4 without a level" or "57 row(s)". Deep link: `?step=1|2|3`.
-  - **Step 1 – Regimes.** View switch:
-    - **To generate (n):** the embedded generator. It offers the Only-measured checkbox, **Refresh**, Classification Document, the editable Classification column, **Generate**, and **Next: link sampling points →**.
-    - **Existing regimes (n):** the year's regimes with Zone, Pollutant, Objective, Classification and **Linked methods**. A count of 0 is shown in red bold. Double-click a regime, or right-click → **Linked sampling points / models**, to open the links dialog. This is the only place a model is linked.
-    - **All regimes — table:** the embedded Assessment regime zones manager, covering every year. It has **Open as full page**.
-  - **Step 2 – Sampling points.** View switch:
-    - **To link (n):** the embedded by-zone linker, with **← Regimes**, **Link** and **Next: calculate compliance →**.
-    - **All links — table:** the embedded Assessment data manager, with **Open as full page**.
+  - **Stepper:** Overview, 1 Regimes, 2 Sampling points, 3 Compliance. Each step shows a status (✓ done, ! todo, – blocked) and a note such as "3 to generate", "12 to link" or "4 without a level". Deep link: `?step=0|1|2|3` (0, the overview, is the default). **← previous** / **Next →** buttons at the bottom move between the steps.
+  - **Help text** is one line per view; **More** expands the details. The choice is remembered per browser.
+  - **Overview:** one card per step with the year's counts, what is missing (for regimes both the combinations assessed in a zone and all EEA combinations), and buttons to review or fix it (Review regimes, Generate n, Review links, Link n, View, Calculate/Recalculate). A year with no regimes shows "<year> is not set up yet" with **Start: generate regimes →**.
+  - **Step 1 – Regimes.** Opens on the year's regimes with Zone, Pollutant, Objective, Classification and **Linked methods**. A count of 0 is shown in red bold. Double-click a regime, or right-click → **Linked sampling points / models**, to open the links dialog. This is the only place a model is linked.
+    - **Generate missing (n):** the embedded generator. It offers the **Only pollutants assessed in the zone (measured or modelled)** checkbox, **Refresh**, Classification Document, the editable Classification column and **Generate**. **← Back to list** returns.
+    - **Table:** the embedded Assessment regime zones manager, covering every year, with **Open as full page**.
+  - **Step 2 – Sampling points.** Opens on the year's links: Zone, Pollutant, Objective, Assessed by, Kind, Type, Valid to and Check.
+    - **Link missing (n):** the embedded by-zone linker with **Link**.
+    - **Table:** the embedded Assessment data manager, with **Open as full page**.
     - An amber expandable notice lists **regimes with no sampling point that could be linked**. Each has **Link model…**, which opens the links dialog, and **Delete**, which deletes the regime after a confirm. Its links and compliance rows go with it.
-  - **Step 3 – Compliance.** View switch:
+  - **Step 3 – Compliance.**
     - **Summary:** read-only CAM grid with Zone, Pollutant, Objective, Assessed by, Type, Exceeds (Y in red), Level ("missing" in red), Coverage % and Preliminary. Retracted rows are struck through. A count line has a link to the rows without a pollution level.
     - **Calculate <year>** / **Recalculate <year>** button. It is disabled when nothing is linked.
     - After a run, the **compliance feedback** box shows rows written, skipped counts by reason, out-of-scope points, regimes with no rows, and per-entry links to fix things: "Add a link →", the regime, the sampling point or model, and "link by zone →".
@@ -613,11 +614,11 @@ Most pages use the same layout: a toolbar, an AG Grid table and a create/edit di
 ![Compliance assessment method](assets/screenshots/management_complianceassessmentmethod.png)
 
 - **Purpose:** The yearly compliance situation per regime and assessment method. Feeds AQR3 **CAM** (ComplianceAssessmentMethod). Rows are derived by *Recalculate compliance*. Here you fill in the figures the evaluation does not produce and retract rows.
-- **Required permission:** No menu entry. Reach it via Assessment setup step 3 or Dataflow feedback links. The API requires `management` + `allnetworks`.
+- **Required permission:** No menu entry. Reach it via Assessment step 3 or Dataflow feedback links. The API requires `management` + `allnetworks`.
 - **Features:**
   - **No Add, no Delete and no Download/Upload.** Edit only, by double-click or context menu → Edit.
   - Toolbar **year selector**. Calculated years are listed, plus last year and the linked year; uncalculated years are marked "(not calculated)". It honours `?year=` with `?focus=`.
-  - Toolbar **wand icon** ("Recalculate compliance for <year>") opens a yellow confirm banner with **Assessment setup**, **Recalculate <year>** and **Cancel**. After a run, the compliance feedback box appears. `?wizard=1` opens the banner directly.
+  - Toolbar **wand icon** ("Recalculate compliance for <year>") opens a yellow confirm banner with **Assessment**, **Recalculate <year>** and **Cancel**. After a run, the compliance feedback box appears. `?wizard=1` opens the banner directly.
   - Retracted rows (Deletion) are shown at 50 % opacity.
   - The key columns are shown read-only in the dialog: Reporting Year, Assessment Regime Id, Data Aggregation Process Id and Assessment Method Id.
   - Grid-only columns: Assessment Method, Zone, Data Aggregation Process, Pollutant, Assessment Type and Attainment Id. Objective Type, Reporting Metric and Calculated At are hidden by default.
@@ -761,7 +762,7 @@ Most pages use the same layout: a toolbar, an AG Grid table and a create/edit di
 | Justifying Document | `adjustment_document_id` (ADJ_05) | no |
 
 - **Notes/gotchas:**
-  - The **Attainment** dropdown is empty until a compliance calculation has run (Recalculate compliance on Dataflow or Assessment setup step 3), because attainments are produced by that calculation.
+  - The **Attainment** dropdown is empty until a compliance calculation has run (Recalculate compliance on Dataflow or Assessment step 3), because attainments are produced by that calculation.
   - Enter the adjusted level itself in CAM (Pollution Level Adjusted).
 
 ---
@@ -1117,7 +1118,7 @@ Permissions are booleans on a **Group** (Access → Groups). A user can belong t
 
 | Claim (Groups checkbox) | Menu items unlocked |
 |---|---|
-| `management` (Management) | Management group: Networks, Stations, Sampling Points, Sampling Processes, Spatial Representativeness. Together with `allnetworks` it also unlocks Documents, Authorities, Zones, Assessment setup, Models / OBE, Pollution Level Adjustments, the whole **Misc** group (Settings, Pre aggregation, Local AQI, Notifications, Plugins, Finish the upgrade) and **Manual import** |
+| `management` (Management) | Management group: Networks, Stations, Sampling Points, Sampling Processes, Spatial Representativeness. Together with `allnetworks` it also unlocks Documents, Authorities, Zones, Assessment, Models / OBE, Pollution Level Adjustments, the whole **Misc** group (Settings, Pre aggregation, Local AQI, Notifications, Plugins, Finish the upgrade) and **Manual import** |
 | `data` (Data) | Data group: Dashboard, Latest data, Historical data, Statistics, Exceedances, Map, R Notebook |
 | `exporting` (EEA dataflow) | Data → Dataflow (the Data group header shows with `data` OR `exporting`) |
 | `importing` (Importing) | Import process → **Manual import**, but only with `allnetworks`. Lets a user import observations without metadata-editing rights (the API accepts `management` OR `importing`, plus `allnetworks`) |

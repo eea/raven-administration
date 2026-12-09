@@ -16,7 +16,7 @@ import IconLinks from "~icons/material-symbols/link";
 // nothing exported it, so migration 020 dropped it. Its bulk fill lives on in
 // GenerateRegimes.vue, writing real regimes.
 
-// embedded: shown inside Management -> Assessment setup, which has the generator
+// embedded: shown inside Management -> Assessment, which has the generator
 // itself -- so no wand here, and edits are reported up so its summaries follow.
 const props = defineProps({ embedded: { type: Boolean, default: false } });
 const emit = defineEmits(["changed"]);
@@ -54,7 +54,7 @@ onMounted(async () => {
            :show-download-button="false" :embedded="embedded"
            @context-menu-action="onContextMenuAction" @changed="emit('changed')">
     <template v-if="!embedded" #toolbar>
-      <CircleHover class="ml-1 self-center" title="Generate regimes for a year (also on Management → Assessment setup)"
+      <CircleHover class="ml-1 self-center" title="Generate regimes for a year (also on Management → Assessment)"
                    @click="showGenerate = true">
         <icon-generate class="text-nord10 text-base self-center" />
       </CircleHover>
