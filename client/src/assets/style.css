@@ -159,6 +159,15 @@ a:hover {
   @apply text-nord11 border-nord11/30 hover:bg-nord11/5 hover:border-nord11/60 hover:text-nord11;
 }
 
+/* Square icon buttons in a page header (ToolBar: Add, Upload, Download, Columns). */
+.tb-btn {
+  @apply grid place-items-center size-8 rounded-lg border border-nord4 bg-white text-nord2 shadow-card cursor-pointer
+    transition-[background-color,border-color,transform] duration-150 hover:border-nord10/40 hover:bg-brand-soft active:scale-95;
+}
+.tb-btn-primary {
+  @apply bg-nord10 border-nord10 text-white shadow-[0_2px_6px_-1px_color-mix(in_srgb,var(--color-nord10)_45%,transparent)] hover:bg-(--accent-hover) hover:border-(--accent-hover);
+}
+
 .button[aria-selected="true"] {
   @apply border-nord10 bg-brand-soft text-nord10 ring-2 ring-nord10/15;
 }

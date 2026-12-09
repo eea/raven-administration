@@ -8,6 +8,8 @@ import GridDataTable from "./GridDataTable.vue";
 import useFilter from "../../composables/useFilter";
 import Confirm from "../Confirm.vue";
 import ToolBar from "../ToolBar.vue";
+import ColumnPicker from "../ColumnPicker.vue";
+import useColumnVisibility from "../../composables/useColumnVisibility";
 import CommonLayout from "../CommonLayout.vue";
 import CMenuItems from "../CMenuItems.vue";
 import CmdK from "../CmdK.vue";
@@ -251,6 +253,9 @@ const cmp_properties = computed(() => {
   if (!props.options.properties) return [];
   return props.options.properties.filter((p) => p.type != "custom");
 });
+
+// Hidden grid columns; the Columns button is in the toolbar.
+const { toggleableProps, hiddenCols, toggleCol } = useColumnVisibility(cmp_properties);
 </script>
 
 <template>
@@ -266,6 +271,7 @@ const cmp_properties = computed(() => {
       <button v-if="backToSetup" class="button order-first flex items-center gap-1 mr-2" title="Back to Assessment setup" @click="goBackToSetup">
         <icon-back class="text-base" /> Assessment setup
       </button>
+      <column-picker :properties="toggleableProps" :hidden="hiddenCols" @toggle="toggleCol" />
       <!-- Page-specific toolbar controls: a year selector, a bulk action. -->
       <slot name="toolbar" v-bind="{ reload: loadData }" />
     </tool-bar>
@@ -273,7 +279,7 @@ const cmp_properties = computed(() => {
     <slot name="banner" />
     <input ref="fileInput" type="file" accept=".csv,.gpkg" class="hidden" @change="onFileChange" />
 
-    <grid-data-table v-model:selected="selected" :properties="cmp_properties" :values="filteredList" :get-row-style="getRowStyle" @grid-ready="(api) => (gridApi = api)" @context-menu-action="onContextMenuAction" @on-dbl-click="onDoubleClick">
+    <grid-data-table v-model:selected="selected" :properties="cmp_properties" :hidden-cols="hiddenCols" :values="filteredList" :get-row-style="getRowStyle" @grid-ready="(api) => (gridApi = api)" @context-menu-action="onContextMenuAction" @on-dbl-click="onDoubleClick">
       <template #context-menu-items="{ handleAction, contextData }">
         <CMenuItems :show-duplicate="showDuplicate" :show-delete="showDeleteButton" @edit="handleAction('edit')" @delete="handleAction('delete')" @duplicate="handleAction('duplicate')" />
         <slot name="extra-context-menu-items" v-bind="{ handleAction, contextData }" />

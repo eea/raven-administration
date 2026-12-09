@@ -60,13 +60,4 @@ const emit = defineEmits(["update:q", "add-click", "download-click", "upload-cli
   </div>
 </template>
 
-<style scoped>
-@reference "../assets/style.css";
-.tb-btn {
-  @apply grid place-items-center size-8 rounded-lg border border-nord4 bg-white text-nord2 shadow-card cursor-pointer
-    transition-[background-color,border-color,transform] duration-150 hover:border-nord10/40 hover:bg-brand-soft active:scale-95;
-}
-.tb-btn-primary {
-  @apply bg-nord10 border-nord10 text-white shadow-[0_2px_6px_-1px_color-mix(in_srgb,var(--color-nord10)_45%,transparent)] hover:bg-(--accent-hover) hover:border-(--accent-hover);
-}
-</style>
+<style></style>
