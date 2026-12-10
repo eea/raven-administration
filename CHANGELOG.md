@@ -12,6 +12,22 @@ All notable changes to this project will be documented in this file.
   returns times as `YYYY-MM-DD HH:MM:SS` instead of RFC 1123 text, and includes the
   sampling point's station and unit.
 - The Historical data series list includes `pollutant_id`.
+- **Raven 3 → 4 migration without dd.eionet** (feedback from Luxembourg)
+  - Offline, the script loads `sql/data.sql` and `sql/meteo.sql` itself; there is no
+    manual `psql` step any more.
+  - `data.sql` can be run again: every insert is `ON CONFLICT DO NOTHING`, and the
+    `settings` row is only added to an empty table. It now includes pollutant 3
+    (Strong acidity, SA).
+  - Before copying, the script adds every pollutant or meteoparameter the v3 data uses
+    that the code list lacks, taken from v3's own `eea_pollutants`. Previously this
+    stopped the run with a ForeignKeyViolation.
+  - `sql/raven4_migrate/requirements.txt` includes `requests`, and the README has a
+    virtual-environment recipe for Ubuntu 24.04 (`externally-managed-environment`).
+    Without `requests`, the script says so and goes offline; `populate_vocabularies.py`
+    exits with a clear message instead of a traceback.
+- **Version.** Without `APP_VERSION`, `GET /api/version` reports `4.502.<newest migration>`
+  instead of `dev`. Only releases of the same major version are offered as updates, so
+  the Raven 3 tags (3.6.0) no longer show as newer.
 
 ## [4.502.44.1] - 2026-12-08
 

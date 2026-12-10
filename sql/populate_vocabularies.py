@@ -427,6 +427,13 @@ def main():
         if args.verbose:
             print(msg)
 
+    if not args.offline:
+        try:
+            import requests  # noqa: F401
+        except ImportError:
+            raise SystemExit("The Python package 'requests' is needed to fetch the EEA "
+                             "code lists: pip install requests. Or pass --offline to use "
+                             "the built-in fallbacks.")
     session = None if args.offline else build_session(args.retries, args.timeout)
 
     conn = psycopg2.connect(args.db_uri)

@@ -244,7 +244,7 @@ sampling point of a pollutant against a directive's thresholds for a year.
 | Frontend | Vue 3.2, Vite 3 | Vue 3.5, Vite 7, AG Grid, Chart.js |
 | New database | Ten SQL scripts run in order | `schema.sql`, `data.sql` and a few seed scripts. `pre_aggregates.sql` and `meteo_concentration.sql` are no longer part of setup. |
 | Upgrades | Run new scripts by hand | Migrations in `sql/migrations/` are applied each time the API starts, and recorded in `schema_version`. If one fails, the API does not start. |
-| Version | – | Shown as `4.502.x`, where 502 is AQR3 v5.02 |
+| Version | – | Shown as `4.502.x`, where 502 is AQR3 v5.02. Set `APP_VERSION` in `.env` to the deployed build (e.g. `4.502.44.3`); without it the version is `4.502.<newest migration>`. |
 | Containers | api, client (cron in a second compose file) | `api`, `client`, `cron` and `mcp` in one `docker-compose.yml`; `rnotebook` is optional |
 | E-mail | SMTP | SMTP, or Microsoft Graph (`MAIL_METHOD=graph`) |
 | Extensions | – | Plugins (Misc → Plugins); R Notebook with a read-only database role; read-only MCP server for AI assistants (`MCP_ENABLED=true`) |
@@ -257,8 +257,10 @@ sampling point of a pollutant against a directive's thresholds for a year.
 `sql/raven4_migrate/migrate_v3_to_v4.py` copies a RAVEN 3 database into a new, empty RAVEN 4
 database and never changes the RAVEN 3 database. It runs in one transaction, so it either
 completes or writes nothing. `--dry-run` runs everything and then rolls it back. How to run
-it is in `sql/raven4_migrate/README.md`. Do not run the fresh-install scripts on a migrated
-database.
+it is in `sql/raven4_migrate/README.md`. It needs `psycopg2-binary`, `python-dotenv` and
+`requests` (`sql/raven4_migrate/requirements.txt`), best in a virtual environment. Without
+access to dd.eionet it uses the code lists bundled with Raven and loads them itself. Do not
+run the fresh-install scripts on a migrated database.
 
 **What it does:**
 

@@ -82,6 +82,17 @@ from datetime import datetime
 from pathlib import Path
 from dotenv import load_dotenv
 
+# requests fetches the EEA code lists (sql/populate_vocabularies.py). Without it the loader
+# can only use its built-in fallbacks, so say so up front instead of letting the online
+# attempt die with an ImportError the user only sees as a truncated stderr line.
+try:
+    import requests  # noqa: F401
+    HAVE_REQUESTS = True
+except ImportError:
+    HAVE_REQUESTS = False
+
+SQL_DIR = Path(__file__).resolve().parent.parent
+
 # Load environment variables from .env file
 env_path = Path(__file__).parent / '.env'
 load_dotenv(env_path)
@@ -552,6 +563,89 @@ class Migration:
             log(f"   loader stderr: {result.stderr.strip()[-2000:]}")
         return result
 
+    def _load_bundled_code_lists(self):
+        """Run sql/data.sql and sql/meteo.sql on the target and commit.
+
+        Both files are idempotent, so this only fills what is still missing. It
+        replaces the manual `psql -f sql/data.sql` an offline run used to ask for.
+        """
+        cur = self.target_conn.cursor()
+        for name in ('data.sql', 'meteo.sql'):
+            path = SQL_DIR / name
+            if not path.exists():
+                raise FileNotFoundError(f"Bundled code lists not found: {path}")
+            cur.execute(path.read_text(encoding='utf-8'))
+            log(f"   ✓ {name} loaded")
+        cur.close()
+        self.target_conn.commit()
+
+    def ensure_source_pollutants(self):
+        """Add to eea_pollutants every pollutant or meteoparameter the v3 data uses.
+
+        Offline, eea_pollutants holds only the bundled set, which can miss a concept a
+        country measures (Luxembourg: 3, Strong acidity). The first sampling point or
+        regime that uses it then fails its foreign key and the whole run rolls back.
+        The concept is taken from v3's own eea_pollutants row when it has one.
+        """
+        log("\n📋 Checking that every pollutant v3 uses is in eea_pollutants...")
+        src = self.source_conn.cursor()
+        tgt = self.target_conn.cursor()
+
+        uris = set()
+        for table, column in (('sampling_points', 'pollutant'),
+                              ('assessmentregimes', 'pollutant'),
+                              ('autovalidated_series', 'pollutant'),
+                              ('directives', 'pollutant_uri'),
+                              ('statistics', 'pollutant_uri'),
+                              ('aqi', 'pollutant_uri')):
+            if not self.source_has_column(table, column):
+                continue
+            src.execute(sql.SQL('SELECT DISTINCT {} FROM {} WHERE {} IS NOT NULL').format(
+                sql.Identifier(column), sql.Identifier(table), sql.Identifier(column)))
+            uris.update(r[0].strip() for r in src.fetchall() if r[0] and r[0].strip())
+
+        # v3's own code list, keyed by URI. Its column names drifted between
+        # deployments, so find the URI column by content and the rest by name.
+        v3_concepts = {}
+        if self.source_has_table('eea_pollutants'):
+            src.execute('SELECT * FROM eea_pollutants')
+            cols = [d[0] for d in src.description]
+            for row in src.fetchall():
+                rec = dict(zip(cols, row))
+                uri = next((str(v).strip() for v in rec.values()
+                            if isinstance(v, str) and v.startswith('http')), None)
+                if uri:
+                    v3_concepts[uri.rstrip('/')] = rec
+
+        tgt.execute('SELECT id FROM eea_pollutants')
+        present = {r[0] for r in tgt.fetchall()}
+
+        added = []
+        for uri in sorted(uris):
+            pid = extract_pollutant_id_from_uri(uri)
+            if pid is None or pid in present:
+                continue
+            rec = v3_concepts.get(uri.rstrip('/'), {})
+            label = rec.get('label') or rec.get('name') or uri.rstrip('/').split('/')[-1]
+            notation = rec.get('notation') or label
+            vocab = 'meteoparameter' if '/meteoparameter/' in uri else 'pollutant'
+            tgt.execute("""
+                INSERT INTO eea_pollutants (id, uri, label, notation)
+                VALUES (%s, %s, %s, %s)
+                ON CONFLICT (id) DO NOTHING
+            """, (pid, f'http://dd.eionet.europa.eu/vocabulary/aq/{vocab}/{pid}',
+                  label, notation))
+            present.add(pid)
+            added.append(f'{pid} ({notation})')
+
+        if added:
+            log(f"   ✓ eea_pollutants: {len(added)} added from v3 (missing from the "
+                f"code list): {', '.join(added)}")
+        else:
+            log(f"   ✓ all {len(uris)} pollutants are in the code list")
+        src.close()
+        tgt.close()
+
     def populate_lookups(self):
         """Populate the EEA lookup tables from the EEA Data Dictionary.
 
@@ -567,23 +661,39 @@ class Migration:
             log("   ✓ Lookups already populated")
             return
 
-        log("   Lookups empty - populating from the EEA Data Dictionary...")
-        self._run_vocabulary_loader()
-        self.target_conn.commit()   # see the loader's rows
-        missing = self._empty_vocabularies()
+        if HAVE_REQUESTS:
+            log("   Lookups empty - populating from the EEA Data Dictionary...")
+            self._run_vocabulary_loader()
+            self.target_conn.commit()   # see the loader's rows
+            missing = self._empty_vocabularies()
+            if missing:
+                log(f"   ⚠ Could not load from the EEA: {', '.join(missing)} - "
+                    "trying the built-in fallbacks (--offline)")
+        else:
+            log("   ⚠ The Python package 'requests' is not installed, so the EEA code "
+                "lists cannot be fetched. Using the built-in code lists instead; to fetch "
+                "the current ones, `pip install -r requirements.txt` and run again.")
+            missing = True
 
+        offline = bool(missing)
         if missing:
-            log(f"   ⚠ Could not load from the EEA: {', '.join(missing)} - "
-                "trying the built-in fallbacks (--offline)")
             self._run_vocabulary_loader('--offline')
             self.target_conn.commit()
+            missing = self._empty_vocabularies()
+        if missing:
+            # The loader has no fallback for aq/pollutant, aq/meteoparameter and a few
+            # other lists; data.sql and meteo.sql carry them. Both are idempotent
+            # (ON CONFLICT DO NOTHING), so they add only what the loader did not.
+            log(f"   Still empty: {', '.join(missing)} - loading sql/data.sql and "
+                "sql/meteo.sql")
+            self._load_bundled_code_lists()
             missing = self._empty_vocabularies()
             if missing:
                 raise RuntimeError(
                     'These code lists could not be loaded online or offline, and the '
                     f'migration needs them: {", ".join(missing)}. Check that '
-                    'dd.eionet.europa.eu is reachable, or load the built-in set with '
-                    '`psql -d <target> -f sql/data.sql`, then run this script again.')
+                    'dd.eionet.europa.eu is reachable and run this script again.')
+        if offline:
             log("   ⚠ Using the built-in code lists - re-run sql/populate_vocabularies.py "
                 "when dd.eionet.europa.eu is reachable")
 
@@ -781,6 +891,7 @@ class Migration:
             
             # Run migrations in order (respecting FK dependencies)
             self.migrate_settings()
+            self.ensure_source_pollutants()
             self.migrate_groups()
             self.migrate_users()
             self.migrate_usergroups()

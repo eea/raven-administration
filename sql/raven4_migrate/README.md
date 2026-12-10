@@ -11,7 +11,17 @@ fresh install, and some of them must not be run on a migrated database (see
 
 ## What you need
 
-- **Python 3.10+** with `pip install psycopg2-binary python-dotenv`
+- **Python 3.10+** with the packages in `requirements.txt` (`psycopg2-binary`,
+  `python-dotenv` and `requests`, which fetches the EEA code lists). Install them in a
+  virtual environment; on Ubuntu 24.04 and Debian 12 a plain `pip install` is refused
+  (`externally-managed-environment`):
+  ```bash
+  sudo apt-get install -y python3-venv          # Ubuntu/Debian, once
+  cd sql/raven4_migrate
+  python3 -m venv .venv
+  . .venv/bin/activate                          # Windows: .venv\Scripts\activate
+  pip install -r requirements.txt
+  ```
 - **The v3 database** connection details. A read-only user is enough.
 - **An empty PostgreSQL database for v4** with PostGIS enabled:
   ```sql
@@ -20,7 +30,11 @@ fresh install, and some of them must not be run on a migrated database (see
   CREATE EXTENSION postgis;
   ```
 - **Internet access to `dd.eionet.europa.eu`.** The EEA code lists are fetched from
-  there. Without it the script falls back to a smaller built-in set and says so.
+  there. Without it, or without `requests`, the script falls back to the built-in
+  code lists and says so: the loader's fallbacks, then `sql/data.sql` and
+  `sql/meteo.sql`, which it loads itself. You do not need to run any SQL by hand.
+  Afterwards it adds any pollutant the v3 data uses that the built-in set lacks,
+  taking it from v3's own code list.
 
 ## Configure
 
@@ -77,11 +91,11 @@ the v4 database has been worked on.
 
 ## After the migration
 
-1. **Do not run** the fresh-install scripts from the main README (`data.sql`,
-   `aqi.sql`, `meteo.sql`, `notifications.sql`, `statistics.sql`, ...) against the
-   migrated database. `schema.sql` and this script already cover them.
-   *Exception:* if the script stopped because the EEA code lists could not be loaded,
-   it tells you to run `psql -d ravendb4 -f sql/data.sql` and then run it again.
+1. **Do not run** the fresh-install scripts from the main README (`aqi.sql`,
+   `notifications.sql`, `statistics.sql`, ...) against the migrated database.
+   `schema.sql` and this script already cover them. `data.sql` and `meteo.sql` are
+   safe to run again (they only add missing rows), but the script loads them itself
+   when it needs them.
 2. Point Raven's `DB_URI` at the new database and start it.
 3. Open **Misc → Finish the upgrade**. It lists what is still missing before the
    database can be reported to Reportnet 3, and each item links to the page that fixes
