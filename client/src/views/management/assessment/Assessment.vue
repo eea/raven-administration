@@ -75,7 +75,7 @@ const regimeColumns = [
     valueGetter: (p) => [p.data?.objective_type, p.data?.protection_target, p.data?.reporting_metric].filter(Boolean).join(" / ") },
   { field: "assessment_threshold_exceedance", headerName: "Classification", sortable: true, filter: true, minWidth: 120, flex: 1,
     valueFormatter: (p) => p.value || "—" },
-  { field: "methods", headerName: "Linked methods", sortable: true, filter: true, minWidth: 110, flex: 0.8,
+  { field: "methods", headerName: "Linked methods", sortable: true, sort: "asc", filter: true, minWidth: 110, flex: 0.8,
     valueGetter: (p) => linkCounts.value[p.data?.id] ?? 0,
     cellClass: (p) => (p.value ? "" : "text-nord11 font-bold"),
     headerTooltip: "Sampling points and models assessing the regime. A regime with none reports no compliance." }
@@ -360,13 +360,15 @@ onMounted(async () => {
     <confirm :show="!!pendingDelete" title="Delete regime" :text="deleteText"
              @close="pendingDelete = null" @ok="deleteRegime" />
 
+    <!-- Page header: title, year, help and stepper on one surface -->
+    <header class="card p-3 sm:p-4 mb-3 shrink-0">
     <div class="flex flex-wrap items-center gap-3 mb-1">
       <h1 class="font-display font-bold text-xl text-nord0">Assessment</h1>
       <select v-model="year" class="select w-28 text-sm" title="Classification and reporting year">
         <option v-for="y in years" :key="y" :value="y">{{ y }}</option>
       </select>
     </div>
-    <help-text class="mb-3 max-w-4xl" storage-key="assessment">
+    <help-text class="max-w-4xl" storage-key="assessment">
       Which zones and objectives are assessed in {{ year }}, by which sampling points and models, and the
       compliance that follows.
       <template #more>
@@ -379,7 +381,7 @@ onMounted(async () => {
     </help-text>
 
     <!-- Stepper -->
-    <nav class="flex flex-wrap items-center mb-3" aria-label="Assessment steps">
+    <nav class="flex flex-wrap items-center gap-y-1 mt-3 pt-3 border-t border-nord4/70" aria-label="Assessment steps">
       <template v-for="(t, i) in tabs" :key="t.n">
         <span v-if="i > 0" class="hidden sm:block w-6 h-px bg-nord4 mx-1"></span>
         <button class="flex items-center gap-2 px-3 py-1.5 rounded-full border transition-colors"
@@ -396,6 +398,7 @@ onMounted(async () => {
         </button>
       </template>
     </nav>
+    </header>
 
     <!-- 0 Overview -->
     <div v-show="step === 0" class="flex-1 min-h-0 overflow-auto">
@@ -487,6 +490,8 @@ onMounted(async () => {
       <ComplianceFeedback v-if="recalc && step === 0" class="mt-3" :summary="recalc" @dismiss="recalc = null" />
     </div>
 
+    <!-- Steps 1-3 share one card: header row, body, previous / next -->
+    <section v-show="step > 0" class="card p-3 sm:p-4 flex-1 min-h-0 flex flex-col">
     <!-- Steps 1-3: one header row each -->
     <template v-for="n in [1, 2, 3]" :key="`head-${n}`">
       <div v-if="step === n" class="flex flex-wrap items-center gap-2 mb-2">
@@ -625,11 +630,12 @@ onMounted(async () => {
     </div>
 
     <!-- Previous / next -->
-    <div v-if="step > 0" class="flex items-center gap-2 border-t border-nord4 mt-3 pt-2 shrink-0">
+    <div v-if="step > 0" class="flex items-center gap-2 border-t border-nord4/70 mt-3 pt-3 shrink-0">
       <button class="button" @click="step = step - 1">← {{ tabs[step - 1].label }}</button>
       <span class="flex-1"></span>
       <button v-if="step < 3" class="button" @click="step = step + 1">Next: {{ tabs[step + 1].label }} →</button>
       <button v-else class="button" @click="step = 0">Back to overview</button>
     </div>
+    </section>
   </common-layout>
 </template>
