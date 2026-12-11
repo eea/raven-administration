@@ -258,8 +258,9 @@ node guides/build_html.mjs                        # writes guides/raven_docs.htm
 node guides/build_html.mjs --version 4.502.40.4   # with the full deploy version
 ```
 
-The page shows the deploy version: `--version`, else `APP_VERSION`, else the schema version of
-the newest migration in `sql/migrations/` (for example `4.502.40`, without the build counter).
+The page shows the release version: `--version`, else the `VERSION` file, else the schema
+version of the newest migration in `sql/migrations/` (for example `4.502.40`, without the build
+counter).
 
 The `.md` files stay the source; rerun the script after editing them. The result is a single
 self-contained file (about 20 MB) that opens from disk without a server or internet, so it can

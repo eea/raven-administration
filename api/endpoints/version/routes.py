@@ -1,6 +1,5 @@
 from flask import Blueprint
 from pathlib import Path
-import os
 import re
 import requests
 
@@ -10,42 +9,64 @@ RAVEN_MAJOR = "4"
 EEA_SCHEMA = "502"  # AQR3 v5.02
 
 
-def _version_from_migrations():
-    """4.502.<newest migration>, the same fallback guides/build_html.mjs uses.
+def _find_upwards(relative):
+    """The first parent of this file that contains `relative`, joined with it.
 
-    Without APP_VERSION a self-hosted install used to report "dev", and the client
-    then took any GitHub tag (3.6.0) for a newer release.
+    raven-admin's own image keeps the API in /app/api next to /app/sql and
+    /app/VERSION; NILU's image puts it in /app itself. A fixed depth fits only one.
     """
-    migrations = Path(__file__).resolve().parents[3] / "sql" / "migrations"
-    numbers = [int(m.group(1)) for f in migrations.glob("*.sql")
+    for parent in Path(__file__).resolve().parents:
+        candidate = parent / relative
+        if candidate.exists():
+            return candidate
+    return None
+
+
+def _read_version():
+    """The release this code is: the VERSION file at the repository root.
+
+    deploy.py writes it and tags the commit v.<version> on GitHub, so every install
+    -- NILU's, Docker Compose, Windows -- reports the same number for the same code.
+    A checkout without the file falls back to 4.502.<newest migration>.
+    """
+    version_file = _find_upwards("VERSION")
+    if version_file and version_file.is_file():
+        text = version_file.read_text(encoding="utf-8").strip()
+        if text:
+            return text
+    migrations = _find_upwards(Path("sql") / "migrations")
+    numbers = [int(m.group(1)) for f in (migrations.glob("*.sql") if migrations else [])
                if (m := re.match(r"(\d+)_", f.name))]
-    if not numbers:
-        return "dev"
-    return f"{RAVEN_MAJOR}.{EEA_SCHEMA}.{max(numbers)}"
+    if numbers:
+        return f"{RAVEN_MAJOR}.{EEA_SCHEMA}.{max(numbers)}"
+    return "dev"
 
 
-current_version = os.environ.get("APP_VERSION") or _version_from_migrations()
+current_version = _read_version()
 
 
 def _parts(version):
-    """Numeric parts of a version, or None if it is not purely numeric."""
+    """Numeric parts of a version (v.4.502.44.7 -> [4, 502, 44, 7]), or None."""
     parts = version.strip().lstrip("v").lstrip(".").split(".")
     return [int(p) for p in parts] if all(p.isdigit() for p in parts) else None
 
 
 def _latest_release(tags):
-    """The newest tag of the running major version; None if there is none.
+    """The newest tag that is newer than this code, as a version string; else None.
 
-    The repository's tags are v3 releases (v.3.6.0, ...). They must never be offered
-    as an update to v4.
+    Only tags of the running major version count: the repository's v3 tags
+    (v.3.6.0, ...) are never an update for v4. Tags are compared on as many parts
+    as the current version has, so a checkout that only knows 4.502.44 does not
+    take 4.502.44.x for something newer.
     """
     mine = _parts(current_version)
     if not mine:
         return None
-    same_major = [(p, t) for t in tags if (p := _parts(t)) and p[0] == mine[0]]
-    if not same_major:
+    newer = [p for t in tags
+             if (p := _parts(t)) and p[0] == mine[0] and p[:len(mine)] > mine]
+    if not newer:
         return None
-    return ".".join(str(n) for n in max(same_major)[0])
+    return ".".join(str(n) for n in max(newer))
 
 
 @version_endpoint.route('/api/version', methods=['GET'])

@@ -25,6 +25,9 @@ COPY .env /app/.env
 # Schema + migrations: docker-entrypoint.sh runs sql/apply_migrations.py on boot.
 COPY sql/ /app/sql/
 
+# The release this image is (GET /api/version).
+COPY VERSION /app/VERSION
+
 ENV PYTHONUNBUFFERED=1
 EXPOSE 5000
 

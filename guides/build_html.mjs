@@ -4,9 +4,9 @@
 //   node guides/build_html.mjs [--version 4.502.40.4]
 //
 // The version shown on the page is the deploy version (RAVEN.EEASCHEMA.DB.PATCH):
-// --version, else the APP_VERSION environment variable, else the schema version
-// declared by the newest migration in sql/migrations/ (e.g. 4.502.40; the build
-// counter is only known to the deployment).
+// --version, else the VERSION file at the repository root (written by each release),
+// else the schema version declared by the newest migration in sql/migrations/
+// (e.g. 4.502.40, without the build counter).
 //
 // The .md files stay the source. The page embeds their text, the images they use
 // (as data: URIs) and the marked + mermaid libraries, and renders in the browser,
@@ -84,11 +84,15 @@ function inlineImages(mdFile, md) {
     .replace(/(<img\b[^>]*\bsrc=")([^"]+)/gi, (_, pre, src) => pre + dataUri(mdFile, src));
 }
 
-// Deploy version: --version, APP_VERSION, or 4.502.<DB> from the newest migration.
+// Release version: --version, the VERSION file, or 4.502.<DB> from the newest migration.
 function docsVersion() {
   const i = process.argv.indexOf('--version');
   if (i > 0 && process.argv[i + 1]) return process.argv[i + 1];
-  if (process.env.APP_VERSION) return process.env.APP_VERSION;
+  const versionFile = join(DIR, '..', 'VERSION');
+  if (existsSync(versionFile)) {
+    const v = readFileSync(versionFile, 'utf8').trim();
+    if (v) return v;
+  }
   const migrations = join(DIR, '..', 'sql', 'migrations');
   if (!existsSync(migrations)) return '';
   const newest = readdirSync(migrations).filter((f) => /^\d+_.*\.sql$/.test(f)).sort().pop();

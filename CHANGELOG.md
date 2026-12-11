@@ -25,9 +25,11 @@ All notable changes to this project will be documented in this file.
     virtual-environment recipe for Ubuntu 24.04 (`externally-managed-environment`).
     Without `requests`, the script says so and goes offline; `populate_vocabularies.py`
     exits with a clear message instead of a traceback.
-- **Version.** Without `APP_VERSION`, `GET /api/version` reports `4.502.<newest migration>`
-  instead of `dev`. Only releases of the same major version are offered as updates, so
-  the Raven 3 tags (3.6.0) no longer show as newer.
+- **Version comes with the code; `APP_VERSION` is gone.** The release version is in the
+  `VERSION` file at the repository root, and each release is tagged `v.4.502.<DB>.<build>`
+  on GitHub. Every install reports the same number for the same code, with nothing to
+  configure; a checkout without the file reports `4.502.<newest migration>`. The update
+  notice compares against v4 tags only, so the Raven 3 tags (3.6.0) no longer show as newer.
 
 ## [4.502.44.1] - 2026-12-08
 
