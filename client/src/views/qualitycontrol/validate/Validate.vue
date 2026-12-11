@@ -26,6 +26,9 @@ import { downloadCsv } from "../../../helpers/utils";
 
 import Service from "./service";
 import Plot from "./plot";
+import useValidateColumnExtensions from "../../../composables/useValidateColumnExtensions";
+
+const columnExtensions = useValidateColumnExtensions();
 
 const timeseries = ref([]);
 
@@ -92,12 +95,14 @@ const columns = computed(() => {
     }] : []),
     { field: "import_value", headerName: "Import value", width: 120 },
     ...(pluginMenuHook.value?.columnExtension?.replacesValidation
-      ? [pluginMenuHook.value.columnExtension.colDef]
+      ? columnExtensions.colDefsOf(pluginMenuHook.value.columnExtension)
       : [
           { field: "observationvalidity_id", headerName: "Validation", width: 120 },
-          ...(pluginMenuHook.value?.columnExtension ? [pluginMenuHook.value.columnExtension.colDef] : [])
+          ...(pluginMenuHook.value?.columnExtension ? columnExtensions.colDefsOf(pluginMenuHook.value.columnExtension) : [])
         ]
     ),
+    // Columns from every other plugin (validateColumnExtension), e.g. ai-flags
+    ...columnExtensions.extraColumns(pluginMenuHook.value?.columnExtension),
     {
       field: "observationverification_id",
       headerName: "Verification",
@@ -140,6 +145,13 @@ onMounted(async () => {
       break;
     }
   }
+
+  columnExtensions.bindAll({
+    reload: load,
+    getSelectedIds: () => (gridApi.value?.getSelectedRows() || []).map((r) => r.id),
+    getSamplingPointId: () => selectedId.value,
+    showMessage: (msg, type) => Eventy.showHideMessage(msg, type, 3000)
+  });
 
   if (route.query.ids) selectedId.value = route.query.ids.split(";")[0];
   if (route.query.from) fromtime.value = new Date(route.query.from);
@@ -202,12 +214,7 @@ const load = async () => {
   // Support both old format (flat array) and new format ({rows, members})
   const rows = Array.isArray(response) ? response : (response.rows ?? []);
   const members = Array.isArray(response) ? [] : (response.members ?? []);
-  timevalues.value = rows;
-  if (pluginMenuHook.value?.columnExtension?.getRowData && rows.length) {
-    const ids = rows.map(r => r.id);
-    const extra = await pluginMenuHook.value.columnExtension.getRowData(ids).catch(() => new Map());
-    timevalues.value = rows.map(r => ({ ...r, ...(extra.get(r.id) ?? {}) }));
-  }
+  timevalues.value = await columnExtensions.mergeRowData(rows);
   groupMembers.value = members;
   const sp = timeseries.value.find((t) => String(t.value) === String(selectedId.value));
   const timestep = sp?.timestep_seconds ?? null;
@@ -323,8 +330,9 @@ const onValidate = async (flag, row) => {
       to_dt: totime.value ? format(totime.value, "yyyy-MM-dd HH:00") : ""
     });
 
-    // Update timevalues reference (support old flat-array and new {rows,members} format)
-    timevalues.value = Array.isArray(response) ? response : (response.rows ?? []);
+    // Update timevalues reference (support old flat-array and new {rows,members} format).
+    // Merge plugin column data again, otherwise plugin columns go blank after a validate.
+    timevalues.value = await columnExtensions.mergeRowData(Array.isArray(response) ? response : (response.rows ?? []));
 
     // Wait for DOM update
     await nextTick();

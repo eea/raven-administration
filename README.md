@@ -320,6 +320,14 @@ Raven can let AI assistants such as Claude query its data: series, latest values
 exceedances, zones, assessment regimes and the observation log. It is read-only, and each user signs in
 with their own Raven username and password, so they see exactly what they see in the web client.
 
+The one exception is AI flagging. With the **ai-flags** plugin installed, an agent can call
+`get_observations_for_flagging` and `submit_ai_flags` to store *advisory* flag suggestions. They appear
+in the "AI flag" column on Quality control -> Validate, where a person accepts or rejects them. Only
+accepting changes the data, through the normal validate path, logged as `ai_flag_accept`. The user
+needs the quality control claim and the `ai-flags` plugin permission. Use a dedicated service user
+(e.g. `hermes`) so its suggestions are easy to tell apart. `list_ai_flags` shows how earlier
+suggestions were reviewed.
+
 Examples of what you can ask:
 
 - "Which stations measure NO2, and what are the latest values?"

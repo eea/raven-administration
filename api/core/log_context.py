@@ -13,7 +13,8 @@ def set_log_context(cursor, change_source: str) -> None:
             set_log_context(cursor, 'qc_verify')
             cursor.execute("UPDATE observations SET ...")
 
-    Valid change_source values: 'qc_verify', 'qc_validate', 'scaling', 'adacs_import'
+    Valid change_source values: 'qc_verify', 'qc_validate', 'scaling', 'adacs_import',
+    'ai_flag_accept' (a user accepting an AI-suggested flag via the ai-flags plugin)
     """
     try:
         username = get_name()

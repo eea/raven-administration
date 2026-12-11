@@ -1,10 +1,13 @@
-"""Read-only MCP server for Raven.
+"""MCP server for Raven, read-only apart from advisory AI flags.
 
 Served over Streamable HTTP behind Raven's nginx at /mcp. Every request carries the
 user's Raven login, either as the headers X-Raven-Username / X-Raven-Password or as
 HTTP Basic auth; the server signs in to the Raven API as that user, so the API's
 network access and claims apply unchanged. Only GET routes and
-POST routes that read are called; there is no tool that writes.
+POST routes that read are called, with one exception: submit_ai_flags stores advisory
+flag suggestions through the ai-flags plugin. It never changes observations; a person
+accepts or rejects suggestions in the Validate grid. The ai-flags tools need that plugin
+installed and the 'ai-flags' plugin permission.
 
 Environment:
     MCP_ENABLED    true to serve; anything else exits at start
@@ -24,6 +27,7 @@ from mcp.server.mcpserver import Context
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
+from pydantic import BaseModel, Field
 
 API_URL = os.environ.get("RAVEN_API_URL", "http://api:5000").rstrip("/")
 PORT = int(os.environ.get("MCP_PORT", "8000"))
@@ -32,6 +36,12 @@ PORT = int(os.environ.get("MCP_PORT", "8000"))
 MAX_ROWS = 500
 
 READ_ONLY = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True)
+# Writes rows to the ai-flags plugin's own table only; observations are never touched.
+ADVISORY_WRITE = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False)
+
+# Flagging needs the raw series, so allow more rows than MAX_ROWS but return them compactly
+# (one list per row). ~1000 rows is about 6 weeks of hourly data.
+FLAGGING_MAX_ROWS = 1000
 
 # Mirrors core.data.mean.MeanType in the API. Copied, not imported: this server only talks HTTP.
 MEAN_TYPES = {
@@ -259,6 +269,95 @@ def get_observation_log(ctx: Context, sampling_point_id: str, from_dt: Optional[
         params.update(from_dt=from_dt, to_dt=to_dt)
     result = _call(ctx, "GET", "/api/qualitycontrol/log", params=params)
     return {"rows": result["rows"], "has_more": result["has_more"]}
+
+
+# --- ai-flags plugin --------------------------------------------------------------------
+
+def _plugin_call(ctx: Context, method: str, path: str, params: dict = None, body: dict = None):
+    try:
+        return _call(ctx, method, path, params=params, body=body)
+    except ToolError as e:
+        if "returned 404" in str(e):
+            raise ToolError("The ai-flags plugin is not installed on this Raven instance "
+                            "(Management -> Plugins), or the API has not been restarted since.")
+        raise
+
+
+@mcp.tool(annotations=READ_ONLY)
+def get_observations_for_flagging(ctx: Context, sampling_point_id: str, from_dt: str, to_dt: str) -> dict:
+    """Raw observations of one series for anomaly flagging, oldest first, in compact form:
+    `columns` names the fields and each row in `rows` is a list in that order.
+
+    Fields: id (use it in submit_ai_flags), from_time, value, import_value (value before
+    scaling), validity (EEA observationvalidity: 1 valid, 2 above detection range,
+    3 below detection limit, 4 below detection limit replaced, -1 not valid, -99 not valid
+    due to maintenance), verification (1 verified, 2 preliminary, 3 not verified),
+    instrument_flag and instrument_validity (raw logger values from ADACS, may be null),
+    ai_flag (an open AI suggestion already stored for that row, else null).
+
+    Also returns the series' station, pollutant, unit and timestep. Up to 1000 rows: keep
+    the period to about 6 weeks for hourly data.
+
+    from_dt, to_dt: e.g. 2025-01-01 or 2025-01-01T00:00:00; to_dt is exclusive.
+    """
+    result = _plugin_call(ctx, "POST", "/api/plugins/ai-flags/observations",
+                          body={"sampling_point_id": sampling_point_id, "from_dt": from_dt,
+                                "to_dt": to_dt, "limit": FLAGGING_MAX_ROWS + 1})
+    rows = result["rows"]
+    cols = ["id", "from_time", "value", "import_value", "validity", "verification",
+            "instrument_flag", "instrument_validity", "ai_flag"]
+    return {
+        "series": result.get("series"),
+        "columns": cols,
+        "total": min(len(rows), FLAGGING_MAX_ROWS),
+        "truncated": len(rows) > FLAGGING_MAX_ROWS,
+        "rows": [[r.get(c) for c in cols] for r in rows[:FLAGGING_MAX_ROWS]],
+    }
+
+
+class AiFlag(BaseModel):
+    observation_id: int = Field(description="id from get_observations_for_flagging")
+    suggested_validity: int = Field(description="EEA validity to suggest: -1 not valid, -99 maintenance, "
+                                                "1 valid (to suggest clearing a wrong invalid flag), 2, 3 or 4")
+    score: float = Field(ge=0, le=1, description="confidence 0..1")
+    category: Literal["spike", "flatline", "negative", "step", "drift", "outlier", "gap_edge", "other"]
+    reason: str = Field(max_length=1000, description="short, specific justification a reviewer can check")
+
+
+@mcp.tool(annotations=ADVISORY_WRITE)
+def submit_ai_flags(ctx: Context, sampling_point_id: str, flags: list[AiFlag], model: str,
+                    run_id: Optional[str] = None) -> dict:
+    """Store advisory flag suggestions for observations of ONE series. This does not change
+    the data: suggestions appear in the 'AI flag' column of Raven's Validate grid, where a
+    person accepts or rejects them. A new suggestion replaces an open one on the same row.
+    Rows that are verified (verification 1) are skipped.
+
+    model: the model that produced the flags, e.g. qwen3-32b.
+    run_id: optional id grouping one flagging pass, so a run can be reviewed or discarded together.
+    Up to 2000 flags per call.
+    """
+    if not flags:
+        raise ToolError("No flags given.")
+    body = {"sampling_point_id": sampling_point_id, "model": model, "run_id": run_id,
+            "flags": [f.model_dump() for f in flags]}
+    return _plugin_call(ctx, "POST", "/api/plugins/ai-flags/flags", body=body)
+
+
+@mcp.tool(annotations=READ_ONLY)
+def list_ai_flags(ctx: Context, sampling_point_id: str, from_dt: Optional[str] = None, to_dt: Optional[str] = None,
+                  status: Optional[Literal["open", "accepted", "rejected", "superseded"]] = None,
+                  run_id: Optional[str] = None) -> dict:
+    """AI flag suggestions stored for a series, newest observation first, with their review
+    status (open, accepted, rejected, superseded), reviewer and time. Use it to see how
+    earlier suggestions were judged.
+
+    from_dt, to_dt: optional observation period, e.g. 2025-01-01.
+    """
+    params = {"sampling_point_id": sampling_point_id}
+    for k, v in (("from_dt", from_dt), ("to_dt", to_dt), ("status", status), ("run_id", run_id)):
+        if v:
+            params[k] = v
+    return _capped(_plugin_call(ctx, "GET", "/api/plugins/ai-flags/flags", params=params))
 
 
 if __name__ == "__main__":

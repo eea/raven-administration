@@ -1029,7 +1029,7 @@ create table if not exists observation_log
 comment on table observation_log is 'Audit log of QC state changes to observations (verification, validity, value, scaled_value), partitioned by year';
 comment on column observation_log.period is 'tsrange covering min(from_time)..max(to_time) of all affected observations in the triggering statement';
 comment on column observation_log.changed_by is 'JWT username from SET LOCAL app.username; NULL = system/ADACS';
-comment on column observation_log.change_source is 'qc_verify | qc_validate | scaling | adacs_import';
+comment on column observation_log.change_source is 'qc_verify | qc_validate | scaling | adacs_import | ai_flag_accept';
 comment on column observation_log.old_value is 'Only populated for single-row manual value edits; NULL for bulk operations';
 comment on column observation_log.new_value is 'Only populated for single-row manual value edits; NULL for bulk operations';
 comment on column observation_log.old_scaled_value is 'Only populated for single-row scaled_value edits; NULL for bulk rescaling';
