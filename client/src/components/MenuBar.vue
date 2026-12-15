@@ -111,6 +111,8 @@ const openFlyout = (g, ev) => {
   flyout.value = { group: g, top };
   userMenu.value = null;
 };
+// Hover opens for a mouse only: a tap also fires enter, and its click would then close it again.
+const onGroupEnter = (g, ev) => ev.pointerType === "mouse" && openFlyout(g, ev);
 const scheduleClose = () => {
   clearTimeout(flyoutTimer);
   flyoutTimer = setTimeout(() => (flyout.value = null), 160);
@@ -130,6 +132,8 @@ const openUserMenu = (ev) => {
   const rect = ev.currentTarget.getBoundingClientRect();
   userMenu.value = { bottom: Math.max(8, window.innerHeight - rect.bottom) };
 };
+// Mouse only, as for the groups above.
+const onAvatarEnter = (ev) => ev.pointerType === "mouse" && openUserMenu(ev);
 const scheduleUserMenuClose = () => {
   clearTimeout(userMenuTimer);
   userMenuTimer = setTimeout(() => (userMenu.value = null), 160);
@@ -276,7 +280,7 @@ defineExpose({ focusFilter: () => filterInput.value?.focus() });
             class="rail-btn"
             :class="[groupActive(g) && 'rail-btn-active', flyout?.group.group === g.group && 'rail-btn-open']"
             :aria-label="g.group"
-            @mouseenter="openFlyout(g, $event)"
+            @pointerenter="onGroupEnter(g, $event)"
             @mouseleave="scheduleClose"
             @click="flyout?.group.group === g.group ? (flyout = null) : openFlyout(g, $event)"
           >
@@ -296,7 +300,7 @@ defineExpose({ focusFilter: () => filterInput.value?.focus() });
           :title="user.name || 'Account'"
           aria-haspopup="menu"
           :aria-expanded="!!userMenu"
-          @mouseenter="openUserMenu"
+          @pointerenter="onAvatarEnter"
           @mouseleave="scheduleUserMenuClose"
           @click="toggleUserMenu"
         >
