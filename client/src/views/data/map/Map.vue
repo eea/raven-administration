@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref, watch, computed } from "vue";
+import { onMounted, onBeforeUnmount, nextTick, ref, watch, computed } from "vue";
 import "leaflet/dist/leaflet.css";
 import { LMap, LCircleMarker, LTooltip } from "@vue-leaflet/vue-leaflet";
 import { addBasemap } from "../../../helpers/basemap";
@@ -18,13 +18,24 @@ const mapReady = ref(false);
 const currentLegend = computed(() => legends.value[aqi_type.value] || []);
 const hasMultipleLegends = computed(() => Object.keys(legends.value).length > 1);
 
+let sizeObserver = null;
+let fitPending = false;
+
 const onMapReady = () => {
-  addBasemap(map.value.leafletObject);
+  const leafletMap = map.value?.leafletObject;
+  if (!leafletMap) return;
+  addBasemap(leafletMap);
   mapReady.value = true;
-  if (stations.value.length > 0) {
-    fit(stations.value.map((s) => [s.y, s.x]));
-  }
+  // Leaflet only re-measures on window resize, so a map that was laid out late keeps
+  // its first size. A fit that had to wait for a usable size is done here.
+  sizeObserver = new ResizeObserver(() => {
+    if (fitPending) fitStations();
+  });
+  sizeObserver.observe(leafletMap.getContainer());
+  fitStations();
 };
+
+onBeforeUnmount(() => sizeObserver?.disconnect());
 
 onMounted(async () => {
   legends.value = await Service.legend();
@@ -36,24 +47,40 @@ watch(aqi_type, (val) => {
   localStorage.setItem("aqi_type", val);
 });
 
-const init = () => {
-  if (mapReady.value) {
-    fit(stations.value.map((s) => [s.y, s.x]));
-  }
+// 0/0 is a station nobody gave a position; out-of-range values are usually projected
+// (UTM) coordinates. One of either would stretch the fit to the whole world.
+const hasPosition = (s) => {
+  const lat = Number(s.y);
+  const lng = Number(s.x);
+  return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0);
 };
 
 const loadStations = async () => {
   Eventy.showMessage("Loading stations. Please wait", "loading");
-  stations.value = await Service.get(aqi_type.value);
-  init();
+  // On failure Request replaces this message with the error, so it is only cleared here.
+  const result = await Service.get(aqi_type.value);
   Eventy.hideMessage();
+  stations.value = result.filter(hasPosition);
+  await fitStations();
 };
 
-const fit = (latlng) => {
-  if (map.value?.leafletObject && latlng.length > 0) {
-    console.log("Fitting map to stations");
-    map.value.leafletObject.fitBounds(latlng, { padding: [100, 100] });
-  }
+const fitStations = async () => {
+  if (!mapReady.value || stations.value.length === 0) return;
+  await nextTick();
+  const leafletMap = map.value?.leafletObject;
+  if (!leafletMap) return;
+
+  leafletMap.invalidateSize({ animate: false });
+  const size = leafletMap.getSize();
+  fitPending = size.x === 0 || size.y === 0;
+  if (fitPending) return;
+
+  // Padding as large as the map makes Leaflet compute a NaN zoom and throw.
+  const padding = [Math.min(100, size.x / 5), Math.min(100, size.y / 5)];
+  leafletMap.fitBounds(
+    stations.value.map((s) => [s.y, s.x]),
+    { padding, maxZoom: 12, animate: false }
+  );
 };
 
 const rectByAqi = (color, hideNoData) => {

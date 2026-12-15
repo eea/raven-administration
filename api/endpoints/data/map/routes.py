@@ -57,6 +57,8 @@ def map():
         sql = f"""
             {with_network_sql}
             SELECT
+                s.id AS station_id,
+                sp.id AS sampling_point_id,
                 n.name AS network,
                 s.name AS name,
                 s.longitude AS x,
@@ -74,8 +76,20 @@ def map():
                 {aqi_level},
                 {aqi_description},
                 {aqi_color}
-            FROM observations o
-            JOIN sampling_points sp       ON o.sampling_point_id = sp.id
+            FROM sampling_points sp
+            -- The series' newest observation, found through the
+            -- (sampling_point_id, from_time, to_time) index. A plain join on
+            -- o.to_time = sp.data_to_time has no usable index and scans every
+            -- observation. Same lookup as data/latest.
+            CROSS JOIN LATERAL (
+                SELECT o.value, o.observationvalidity_id, o.observationverification_id
+                FROM observations o
+                WHERE o.sampling_point_id = sp.id
+                  AND o.from_time <= sp.data_to_time
+                  AND o.to_time    = sp.data_to_time
+                ORDER BY o.from_time DESC
+                LIMIT 1
+            ) o
             -- LEFT: nullable measurement config since migration 012. Access is enforced
             -- by network_access below, not by the vocabulary joins.
             LEFT JOIN eea_pollutants p    ON sp.pollutant_id     = p.id
@@ -86,15 +100,18 @@ def map():
             LEFT JOIN eea_areaclassifications ac ON s.station_area_id = ac.id
             LEFT JOIN eea_spocategory sc  ON sp.sampling_point_category_id = sc.id
             {join_aqi}
-            WHERE o.to_time = sp.data_to_time
         """
+        # As in data/latest: the planner over-estimates the per-series lookup, and JIT
+        # compilation then costs more than the query. Ends with this transaction.
+        cursor.execute("SET LOCAL jit = off")
         cursor.execute(sql, n_param)
         values = cursor.fetchall()
 
     grouped = {}
     for v in values:
-        key = (v["network"], v["name"], v["x"], v["y"])
+        key = v["station_id"]
         entry = {
+            "id":                v["sampling_point_id"],
             "from_time":         v["from_time"],
             "to_time":           v["to_time"],
             "pollutant":         v["pollutant"],
@@ -110,6 +127,7 @@ def map():
         }
         if key not in grouped:
             grouped[key] = {
+                "id":         v["station_id"],
                 "network":    v["network"],
                 "name":       v["name"],
                 "x":          v["x"],
