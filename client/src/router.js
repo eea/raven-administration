@@ -91,6 +91,8 @@ const routes = [
   { path: "/data/rnotebook", component: RNotebook, name: "RNotebook" },
 
   { path: "/processing/import", component: Import, name: "Import" },
+  // The import log is part of the Import page now.
+  { path: "/processing/importlog", redirect: "/processing/import" },
   { path: "/processing/calculate", component: Calculate, name: "Calculate" },
   { path: "/processing/convert", component: Convert, name: "Convert" },
   { path: "/processing/autovalidate", component: AutoValidate, name: "AutoValidate" },

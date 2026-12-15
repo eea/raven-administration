@@ -15,6 +15,7 @@ import Version from "../helpers/version";
 import Eventy from "../helpers/eventy";
 import { Get } from "../helpers/request";
 import { runtimePlugins } from "../helpers/runtime-plugins";
+import ImportWatcher from "../helpers/import-watcher";
 
 // ── icons ─────────────────────────────────────────────────────────────────
 import IGManagement from "~icons/tabler/building-broadcast-tower";
@@ -194,7 +195,8 @@ const getmodules = () => {
       group: "Import process",
       show: jwt.processing || ((jwt.management || jwt.importing) && jwt.allnetworks),
       items: [
-        { name: "Manual import", comp: "Import", show: (jwt.management || jwt.importing) && jwt.allnetworks },
+        // Upload on top, the import log (manual and API imports) below.
+        { name: "Import", comp: "Import", show: (jwt.management || jwt.importing) && jwt.allnetworks },
         { name: "Auto validate", comp: "AutoValidate", show: jwt.processing },
         { name: "Convert", comp: "Convert", show: jwt.processing },
         { name: "Calculate", comp: "Calculate", show: jwt.processing },
@@ -312,6 +314,8 @@ const init = async () => {
   Eventy.listen("plugins-updated", loadPluginStatus);
   // Finish the upgrade reports its count each time it loads, so the menu follows it.
   Eventy.listen("upgrade-tasks", setUpgradeOutstanding);
+  // Background imports started before a page reload are still followed.
+  ImportWatcher.resume();
   version.value = await Version.get();
   await Promise.all([loadPluginStatus(), loadUpgradeStatus()]);
 };

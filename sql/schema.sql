@@ -990,6 +990,35 @@ comment on column observations_pnsd.data_changed_at is
 create index if not exists idx_observations_pnsd_spid_ft
     on observations_pnsd (sampling_point_id, from_time);
 
+-- One row per import, manual or API (migration 045). See api/core/import_log.py.
+create table if not exists import_log
+(
+    id              bigserial primary key,
+    kind            varchar(10)  not null,
+    endpoint        varchar(100) not null,
+    username        varchar(255),
+    file_name       varchar(500),
+    file_size       bigint,
+    status          varchar(20)  not null default 'queued',
+    stage           varchar(100),
+    queued_at       timestamptz  not null default now(),
+    started_at      timestamptz,
+    finished_at     timestamptz,
+    heartbeat_at    timestamptz  not null default now(),
+    rows_in_file    integer,
+    rows_written    integer,
+    inserted        integer,
+    updated         integer,
+    sampling_points text[],
+    data_from       timestamp,
+    data_to         timestamp,
+    error           text
+);
+
+create index if not exists idx_import_log_queued_at on import_log (queued_at desc);
+create index if not exists idx_import_log_open on import_log (status)
+    where status in ('queued', 'running');
+
 create index if not exists idx_obs_spoid_year
     on observations (sampling_point_id, date_trunc('year'::text, from_time));
 
@@ -2813,5 +2842,6 @@ values ('4.502.11', 'baseline: schema.sql embodies migrations 001-011'),
        ('4.502.43', 'baseline: schema.sql declares sampling_points.data_from_time/data_to_time '
                     'and the trigger that keeps them (migration 043)'),
        ('4.502.44', 'baseline: schema.sql declares observations_pnsd, eea_pnsdinversion and '
-                    'sampling_points.pnsd_inversion_id (migration 044)')
+                    'sampling_points.pnsd_inversion_id (migration 044)'),
+       ('4.502.45', 'baseline: schema.sql declares import_log (migration 045)')
 on conflict (version) do nothing;

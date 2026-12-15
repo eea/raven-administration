@@ -3,11 +3,13 @@ import { computed, ref, watch } from "vue";
 // Which of a Manager page's grid columns the viewer has hidden, remembered per page
 // in localStorage. Manager owns it, so the Columns button can sit in the toolbar
 // while GridDataTable only reads the result.
-export default function useColumnVisibility(properties) {
+// `key` overrides the default per-page storage key, for a page with more than one
+// grid or a grid whose default columns changed.
+export default function useColumnVisibility(properties, key = null) {
   // Properties the user can toggle on/off (showInGrid or defaultHidden)
   const toggleableProps = computed(() => (properties.value ?? []).filter((p) => p.showInGrid || p.defaultHidden));
 
-  const storageKey = `raven-cols-${window.location.pathname}`;
+  const storageKey = key ?? `raven-cols-${window.location.pathname}`;
 
   function savedHiddenCols() {
     try {

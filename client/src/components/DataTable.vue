@@ -328,13 +328,26 @@ const onGridReady = (params) => {
   emit("grid-ready", params.api);
 };
 
+// A grid without flex columns is fitted once, at the width it first renders at. Opened
+// in a small window and then maximised, it kept the small widths (one letter per
+// column). Fit again whenever its width really changes. Flex grids (responsive, or
+// columns with flex) are laid out again by AG Grid itself.
+let lastWidth = 0;
+const onGridSizeChanged = (params) => {
+  const w = params.clientWidth;
+  if (!w || w === lastWidth) return;
+  lastWidth = w;
+  if (props.responsive || colDefs.value.some((col) => col.flex)) return;
+  params.api.sizeColumnsToFit();
+};
+
 const onFirstDataRendered = (params) => {
   emit("first-data-rendered", params.api);
 };
 </script>
 
 <template>
-  <ag-grid-vue @selection-changed="onSelectionChanged" :rowSelection="rowSelection" :getRowId="getRowId" :tooltipShowDelay="0" :tooltipHideDelay="10000" :tooltipShowMode="'whenTruncated'" style="width: 100%; height: 100%" :loading="loading" :getRowStyle="getRowStyle" :defaultColDef="defaultColDef" :columnDefs="colDefs" :rowData="data" :theme="myTheme" :suppressClickEdit="false" :suppressRowTransform="true" :suppressColumnVirtualisation="false" :immutableData="false" :suppressCellFlash="true" :enableCellTextSelection="enableCellTextSelection" @grid-ready="onGridReady" @first-data-rendered="onFirstDataRendered" @cell-context-menu="onClicked" @cell-clicked="onClicked" oncontextmenu="return false;"></ag-grid-vue>
+  <ag-grid-vue @selection-changed="onSelectionChanged" :rowSelection="rowSelection" :getRowId="getRowId" :tooltipShowDelay="0" :tooltipHideDelay="10000" :tooltipShowMode="'whenTruncated'" style="width: 100%; height: 100%" :loading="loading" :getRowStyle="getRowStyle" :defaultColDef="defaultColDef" :columnDefs="colDefs" :rowData="data" :theme="myTheme" :suppressClickEdit="false" :suppressRowTransform="true" :suppressColumnVirtualisation="false" :immutableData="false" :suppressCellFlash="true" :enableCellTextSelection="enableCellTextSelection" @grid-ready="onGridReady" @grid-size-changed="onGridSizeChanged" @first-data-rendered="onFirstDataRendered" @cell-context-menu="onClicked" @cell-clicked="onClicked" oncontextmenu="return false;"></ag-grid-vue>
 
   <!-- Context menu -->
   <CMenu ref="builtinMenuRef" @on-click="({ action }) => handleMenuAction(action)">

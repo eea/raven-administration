@@ -138,6 +138,9 @@ class Endpoints:
         from endpoints.imports.management.routes import import_management_endpoint
         app.register_blueprint(import_management_endpoint)
 
+        from endpoints.imports.log.routes import import_log_endpoint
+        app.register_blueprint(import_log_endpoint)
+
         # EXPORT
         from endpoints.exports.management.routes import export_management_endpoint
         app.register_blueprint(export_management_endpoint)

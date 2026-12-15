@@ -11,6 +11,7 @@ import time
 from endpoints.imports.observations.models import LoggerLastValue
 from pandas import DataFrame
 from core.jwt_ext_custom import jwt_required_with_allnetworks_claim, jwt_required_with_any_claim
+from core import import_log
 
 observations_endpoint = Blueprint('observations', __name__)
 
@@ -20,21 +21,35 @@ observations_endpoint = Blueprint('observations', __name__)
 @jwt_required_with_any_claim("management", "importing")
 @jwt_required_with_allnetworks_claim()
 def import_obs():
-    with CursorFromPool() as cursor:
+    """Observations CSV (E1a).
+
+    With form field background=1 (what the web client sends) the file is accepted
+    at once and imported in the background: the response is 202 with the
+    import_log id, and the outcome is on Import process -> Import log. Without it
+    the request waits for the import, as scripts calling this API expect.
+    """
+    if "file" not in request.files:
+        raise BadRequest("File form does not contain the key 'file'")
+    f = request.files["file"]
+    content = f.stream.read()
+    run = import_log.ImportRun("observations", file_name=f.filename, file_size=len(content))
+
+    def work(run):
         bench = time.perf_counter()
-
-        if "file" not in request.files:
-            raise BadRequest("File form does not contain the key 'file'")
-
-        # Read csv into a pandas DataFrame
-        f = request.files["file"]
-        df = pd.read_csv(io.StringIO(f.stream.read().decode("utf-8")))
-
-        # Import values
-        Importing.Import(cursor, df)
-
+        run.stage("Reading the file")
+        df = pd.read_csv(io.StringIO(content.decode("utf-8")))
+        with CursorFromPool() as cursor:
+            stats = Importing.Import(cursor, df, progress=run.stage)
         printcol(f"- Total time used {time.perf_counter() - bench} seconds")
-    return jsonify({"success": True})
+        return stats
+
+    if request.form.get("background") in ("1", "true"):
+        import_log.submit(run, work)
+        return jsonify({"success": True, "import_id": run.id, "status": "queued"}), 202
+
+    stats = import_log.run_logged(run, work)
+    return jsonify({"success": True, "import_id": run.id,
+                    "inserted": stats["inserted"], "updated": stats["updated"]})
 
 
 @observations_endpoint.route('/api/imports/logger', methods=['POST'])
@@ -42,13 +57,21 @@ def import_obs():
 @jwt_required_with_any_claim("management", "importing")
 @jwt_required_with_allnetworks_claim()
 def import_logger():
+    values = request.json['values']
+    run = import_log.ImportRun("logger", file_name=None)
+    import_log.run_logged(run, lambda run: _import_logger(values, run))
+    return jsonify({"success": True, "import_id": run.id})
+
+
+def _import_logger(values, run):
     sampling_point_id = None
     df = None
+    stats = {}
 
     with CursorFromPool() as cursor:
         bench = time.perf_counter()
         # Read list into a pandas DataFrame
-        df = DataFrame(request.json['values'])
+        df = DataFrame(values)
 
         if not len(set(df.logger_id.tolist())) == 1:
             raise Exception("Only one logger_id at a time allowed")
@@ -78,7 +101,7 @@ def import_logger():
         df = df.reset_index(drop=True)
 
         # Import values
-        Importing.Import(cursor, df)
+        stats = Importing.Import(cursor, df, progress=run.stage)
 
         printcol(f"- Total time used {time.perf_counter() - bench} seconds")
 
@@ -93,7 +116,7 @@ def import_logger():
                 df["to_time"].max(),
             )
 
-    return jsonify({"success": True})
+    return stats
 
 
 @observations_endpoint.route('/api/imports/logger', methods=['GET'])
@@ -125,12 +148,22 @@ def import_pnsd():
     if "file" not in request.files:
         raise BadRequest("File form does not contain the key 'file'")
     f = request.files["file"]
-    try:
-        df = pnsd.prepare(pd.read_csv(io.StringIO(f.stream.read().decode("utf-8"))))
-        with CursorFromPool() as cursor:
-            pnsd.check_against_db(cursor, df, Common.get_settings_timezone(cursor))
-            written = pnsd.upsert(cursor, df)
-    except pnsd.PnsdImportError as e:
-        raise BadRequest(str(e))
+    content = f.stream.read()
+    run = import_log.ImportRun("pnsd", file_name=f.filename, file_size=len(content))
+
+    def work(run):
+        try:
+            df = pnsd.prepare(pd.read_csv(io.StringIO(content.decode("utf-8"))))
+            with CursorFromPool() as cursor:
+                pnsd.check_against_db(cursor, df, Common.get_settings_timezone(cursor))
+                written = pnsd.upsert(cursor, df)
+        except pnsd.PnsdImportError as e:
+            raise BadRequest(str(e))
+        return {"df": df, "written": written, "rows_in_file": len(df), "rows_written": written,
+                "sampling_points": sorted(str(x) for x in df["sampling_point_id"].unique()),
+                "data_from": None, "data_to": None}
+
+    stats = import_log.run_logged(run, work)
+    df, written = stats["df"], stats["written"]
     return jsonify({"success": True, "bins": written,
                     "sampling_points": sorted(df["sampling_point_id"].unique().tolist())})

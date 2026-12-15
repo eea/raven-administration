@@ -11,6 +11,7 @@ from flask import Blueprint, jsonify, request
 from werkzeug.exceptions import BadRequest, NotFound
 
 from core.data.management import Management
+from core import import_log
 from core.database import CursorFromPool
 from core.jwt_ext_custom import (
     jwt_required_with_allnetworks_claim,
@@ -41,11 +42,19 @@ def _import(table, naming):
     if "file" not in request.files:
         raise BadRequest("File form does not contain the key 'file'")
 
-    with CursorFromPool() as cursor:
-        m = Management(cursor, table, IMPORTABLE[table], naming=naming)
-        m.parse_file(request.files["file"])
-        m.generic_insert()
-        return jsonify({"success": True})
+    f = request.files["file"]
+    run = import_log.ImportRun(f"metadata:{table}", file_name=f.filename)
+
+    def work(run):
+        with CursorFromPool() as cursor:
+            m = Management(cursor, table, IMPORTABLE[table], naming=naming)
+            m.parse_file(f)
+            m.generic_insert()
+            n = 0 if m.df is None else len(m.df)
+            return {"rows_in_file": n, "rows_written": n}
+
+    import_log.run_logged(run, work)
+    return jsonify({"success": True, "import_id": run.id})
 
 
 @import_management_endpoint.route("/api/imports/<table>", methods=["POST"])

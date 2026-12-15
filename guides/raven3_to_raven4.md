@@ -197,7 +197,7 @@ The menu groups have the same names in both versions. Their contents differ:
 |---|---|---|
 | Management | Authorities, Zones, Networks, Stations, Sampling Points, Processes, Samples, Observing Capabilities, Assessment Regimes, Attainments, Exceedances | **Documents**, Authorities, Zones, Networks, Stations, Sampling Points (now with samples), **Sampling Processes** (processes and observing capabilities), **Assessment** (instead of Assessment Regimes, Attainments and Exceedances), **Spatial Representativeness**, **Models / OBE**, **Pollution Level Adjustments** |
 | Data | Latest data, Historical data, Dataflow, Map | **Dashboard**, Latest data, Historical data, Dataflow, **Statistics**, **Exceedances**, Map, **R Notebook** |
-| Import process | Manual import, Auto validate, Convert, Calculate, Scale | The same, plus **Groups** (sampling point groups) |
+| Import process | Manual import, Auto validate, Convert, Calculate, Scale | The same, plus **Groups** (sampling point groups). Manual import is now **Import**, with the import log below the upload |
 | Quality control | Validate, Verify | Validate, Verify. Every change is recorded in the observation log and can be viewed per timestamp. |
 | Misc | Settings, Pre aggregation, Local AQI, Notifications | The same, plus **Plugins** and **Finish the upgrade** |
 | Access | Users, Groups | Users, Groups. Groups have more permissions; see [5](#5-users-groups-and-permissions). |

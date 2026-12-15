@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- **Import page with an import log; manual imports run in the background.** Import
+  process → **Import** (was *Manual import*) has the upload on top and the import log
+  below: every import, manual or API, with type, file, user, start and end time,
+  duration, status (queued/running/done/failed/interrupted), the current stage, rows
+  inserted and updated, sampling points, data period and the error, and a Columns
+  button. An upload returns at once and imports in the background; RAVEN says when it
+  is done, wherever you are in the app. Scripts calling `POST /api/imports/observations`
+  without `background=1` still wait for the result, now with inserted/updated counts.
+  Migration 045 (`import_log`); rows are kept 90 days.
+- **Tables follow the window.** A table without flexible columns (Exceedances,
+  Statistics) kept the column widths of the window it was opened in; it now fits
+  again when the window is resized.
+- **Import errors name the problem.** An unknown sampling point lists the ids, and
+  duplicate timestamps name the first one.
 - **Finish the upgrade leaves the menu when it is done.** Misc → Finish the upgrade is
   hidden once its checklist is empty; the page is still at `/misc/upgrade`.
 - **PNSD heatmap in Historical data.** A PNSD sampling point (pollutant 6004) is drawn as

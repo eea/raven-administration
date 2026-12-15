@@ -15,7 +15,13 @@ import pandas as pd
 class Importing:
 
     @staticmethod
-    def Import(cursor: any, df_values: DataFrame):
+    def Import(cursor: any, df_values: DataFrame, progress=None):
+        """Import observations. Returns what was written (see upsert), for import_log.
+
+        progress, if given, is called with a short text at each stage.
+        """
+        step = progress or (lambda _text: None)
+        rows_in_file = len(df_values)
 
         # IMPORT FLOW
         # - Validates datatypes
@@ -29,14 +35,20 @@ class Importing:
         # - DoFlagging
         # - Upsert inserts
 
+        step(f"Checking {rows_in_file} rows")
         Common.validate_dataframe(df_values)
         Importing.set_import_value(df_values)
         df_values = Common.add_timeserie_info(cursor, df_values)
         Importing.verify_values(cursor, df_values)
+        step("Scaling")
         Scaling.Scale(cursor, df_values)
+        step("Calculating, converting, filling gaps and flagging")
         df_values = Importing.process_scaled_values(cursor, df_values)
-        df_values = Importing.upsert(cursor, df_values)
-        pass
+        step(f"Writing {len(df_values)} values")
+        stats = Importing.upsert(cursor, df_values)
+        stats["rows_in_file"] = rows_in_file
+        step("Committing")
+        return stats
 
     @staticmethod
     def process_scaled_values(cursor, df_values: DataFrame, doFlagging: bool = True):
@@ -66,12 +78,20 @@ class Importing:
 
         bench = time.perf_counter()
         # Check for duplicate datetimes
-        if len(df_values[df_values[['sampling_point_id', 'from_time', 'to_time']].duplicated()]) > 0:
-            raise Exception("A timeserie cannot contain duplicate datetimes")
+        dup = df_values[df_values[['sampling_point_id', 'from_time', 'to_time']].duplicated()]
+        if len(dup) > 0:
+            first = dup.iloc[0]
+            raise Exception(f"A timeserie cannot contain duplicate datetimes: {len(dup)} duplicate row(s), "
+                            f"first {first['sampling_point_id']} at {first['from_time']}")
 
         # Check if value has a samplingpoint
-        if len(df_values[df_values["has_timeserie_info"] == False]) > 0:
-            raise Exception("Not enough timeserie info to continue")
+        missing = df_values[df_values["has_timeserie_info"] == False]
+        if len(missing) > 0:
+            ids = sorted(str(x) for x in missing["sampling_point_id"].unique())
+            shown = ", ".join(ids[:10]) + (f" and {len(ids) - 10} more" if len(ids) > 10 else "")
+            raise Exception(f"Unknown sampling point(s), or no time resolution set: {shown}. "
+                            f"Create them, or set their time resolution, under Management -> "
+                            f"Sampling Points first")
 
         # Check if any are calculated timeseries
         if len(df_values[df_values["ts_is_calculated"] == True]) > 0:
@@ -216,7 +236,7 @@ class Importing:
                 AND t.from_time = s.from_time
                 AND t.to_time = s.to_time
                 RETURNING t.sampling_point_id, t.from_time, t.to_time
-            )
+            ), inserts AS (
             INSERT INTO observations (sampling_point_id, from_time, to_time, value, observationverification_id, observationvalidity_id, import_value, scaled_value)
             SELECT s.sampling_point_id, s.from_time, s.to_time, s.value, s.observationverification_id, s.observationvalidity_id, s.import_value, s.scaled_value
             FROM source s
@@ -227,6 +247,13 @@ class Importing:
                 AND u.from_time = s.from_time
                 AND u.to_time = s.to_time
             )
+            RETURNING 1
+            )
+            SELECT (SELECT count(*) FROM updates) AS updated,
+                   (SELECT count(*) FROM inserts) AS inserted,
+                   (SELECT array_agg(DISTINCT sampling_point_id::text) FROM source) AS sampling_points,
+                   (SELECT min(from_time) FROM source) AS data_from,
+                   (SELECT max(to_time) FROM source) AS data_to
         """
 
         d = Importing.__data2io__(df_values)
@@ -234,9 +261,18 @@ class Importing:
         cursor.execute('CREATE TEMP TABLE source(sampling_point_id varchar(100), from_time timestamp, to_time timestamp, value numeric(255,5), observationverification_id integer, observationvalidity_id integer, import_value numeric(255,5), scaled_value numeric(255,5)) ON COMMIT DROP;')
         cursor.copy_from(d, 'source', columns=cols, null='None')
         cursor.execute(sql)
+        row = cursor.fetchone()
         cursor.execute('DROP TABLE source')
 
         printcol(f"- Importing to db values took {time.perf_counter() - bench} seconds")
+        return {
+            "rows_written": int(row["updated"]) + int(row["inserted"]),
+            "inserted": int(row["inserted"]),
+            "updated": int(row["updated"]),
+            "sampling_points": sorted(row["sampling_points"] or []),
+            "data_from": row["data_from"],
+            "data_to": row["data_to"],
+        }
 
     @staticmethod
     def __data2io__(df_values: DataFrame):

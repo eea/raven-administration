@@ -22,7 +22,7 @@ data and Compliance assessment method. You reach them from Assessment or by a di
 1. [App shell and login](#1-app-shell-and-login)
 2. [Management](#2-management): Documents, Authorities, Zones, Networks, Stations, Sampling Points, Sampling Processes, Assessment regime zones, Assessment data, Assessment, Compliance assessment method, Spatial Representativeness, Models / OBE, Pollution Level Adjustments
 3. [Data](#3-data): Dashboard, Latest, Historical, Dataflow, Statistics, Exceedances, Map, R Notebook
-4. [Import process, quality control, misc and access](#4-import-process-quality-control-misc-and-access): Manual import, Auto validate, Convert, Calculate, Scale, Groups, Validate, Verify, Settings, Pre aggregation, Local AQI, Notifications, Plugins, Finish the upgrade, Users, Access groups, Forbidden, 404
+4. [Import process, quality control, misc and access](#4-import-process-quality-control-misc-and-access): Import (upload and import log), Auto validate, Convert, Calculate, Scale, Groups, Validate, Verify, Settings, Pre aggregation, Local AQI, Notifications, Plugins, Finish the upgrade, Users, Access groups, Forbidden, 404
 
 ---
 
@@ -1082,7 +1082,7 @@ This section covers the menu groups **Import process**, **Quality control**, **M
 #### How the pipeline fits together
 
 ```
-Manual import / logger push ──► Import
+Import page / logger push ──► Import
    1 validate CSV columns/types       5 Calculate   (calculated_series → new result rows)
    2 import_value := value            6 Convert     (converted_series factor)
    3 verify (no duplicates, no         7 Fill in missing timesteps (-9900, validity -1, verification 3)
@@ -1118,10 +1118,10 @@ Permissions are booleans on a **Group** (Access → Groups). A user can belong t
 
 | Claim (Groups checkbox) | Menu items unlocked |
 |---|---|
-| `management` (Management) | Management group: Networks, Stations, Sampling Points, Sampling Processes, Spatial Representativeness. Together with `allnetworks` it also unlocks Documents, Authorities, Zones, Assessment, Models / OBE, Pollution Level Adjustments, the whole **Misc** group (Settings, Pre aggregation, Local AQI, Notifications, Plugins, Finish the upgrade) and **Manual import** |
+| `management` (Management) | Management group: Networks, Stations, Sampling Points, Sampling Processes, Spatial Representativeness. Together with `allnetworks` it also unlocks Documents, Authorities, Zones, Assessment, Models / OBE, Pollution Level Adjustments, the whole **Misc** group (Settings, Pre aggregation, Local AQI, Notifications, Plugins, Finish the upgrade) and **Import** (was *Manual import*) |
 | `data` (Data) | Data group: Dashboard, Latest data, Historical data, Statistics, Exceedances, Map, R Notebook |
 | `exporting` (EEA dataflow) | Data → Dataflow (the Data group header shows with `data` OR `exporting`) |
-| `importing` (Importing) | Import process → **Manual import**, but only with `allnetworks`. Lets a user import observations without metadata-editing rights (the API accepts `management` OR `importing`, plus `allnetworks`) |
+| `importing` (Importing) | Import process → **Import** (was *Manual import*), but only with `allnetworks`. Lets a user import observations without metadata-editing rights (the API accepts `management` OR `importing`, plus `allnetworks`) |
 | `processing` (Processing) | Import process → Auto validate, Convert, Calculate, Scale, Groups |
 | `qualitycontrol` (Quality control) | Quality control → Validate, Verify |
 | `users` (Users) | Access → Users, Groups |
@@ -1133,20 +1133,36 @@ The Import process group header shows when `processing` OR ((`management` OR `im
 
 ---
 
-### Manual import — `/processing/import`
-![Manual import](assets/screenshots/processing_import.png)
+### Import — `/processing/import`
+![Import](assets/screenshots/processing_import.png)
 
-- **Purpose:** Upload a CSV file of observations into the `observations` table. This is the start of the pipeline: an upload runs the full import flow (scale → calculate → convert → fill gaps → auto-validate flagging → upsert).
-- **Required permission:** `management` or `importing`, and also `allnetworks` (menu item "Manual import").
+- **Purpose:** Upload a CSV file of observations into the `observations` table, and follow every import (manual or API) in the import log below the upload. This is the start of the pipeline: an upload runs the full import flow (scale → calculate → convert → fill gaps → auto-validate flagging → upsert).
+- **Required permission:** `management` or `importing`, and also `allnetworks` (menu item "Import"; called "Manual import" before 4.502.45).
 - **Features:**
-  - An info box lists the required CSV headers: `sampling_point_id` (links to Sampling Points), `begin_position`, `end_position` (ISO 8601, e.g. `2001-01-01T00:00:00+01:00`), `value`, `validation_flag`, `verification_flag`, with links to the EEA observationvalidity and observationverification vocabularies.
-  - A file picker and an **Upload** button. A loading toast is shown, then "Upload successful" or the server's error message.
-- **Data written/read:** writes `observations` (upsert on sampling_point_id + from_time + to_time, setting `value`, `import_value`, `scaled_value` and both flags; the timestamps are set by the database). Reads `sampling_points`, `eea_times`, `calculated_series`, `converted_series`, `scaling_points`, `autovalidated_series`, `sampling_point_groups` and `settings` (timezone). API: `POST /api/imports/observations`. A related endpoint, `POST /api/imports/logger`, is used by data loggers rather than this page.
+  - A collapsible **CSV format** box (closed by default) lists the required CSV headers: `sampling_point_id` (links to Sampling Points), `begin_position`, `end_position` (ISO 8601, e.g. `2001-01-01T00:00:00+01:00`), `value`, `validation_flag`, `verification_flag`, with links to the EEA observationvalidity and observationverification vocabularies.
+  - A file picker and an **Upload** button. Since 4.502.45 the file is imported in the background: the upload returns at once ("… uploaded. It is imported in the background: you can leave this page…"), and when the import ends a message says so on whatever page the user is on (inserted/updated counts, or the error). Pending imports are followed across page reloads (sessionStorage).
+- **Data written/read:** writes `observations` (upsert on sampling_point_id + from_time + to_time, setting `value`, `import_value`, `scaled_value` and both flags; the timestamps are set by the database). Reads `sampling_points`, `eea_times`, `calculated_series`, `converted_series`, `scaling_points`, `autovalidated_series`, `sampling_point_groups` and `settings` (timezone). API: `POST /api/imports/observations` (the page sends `background=1` and gets 202 + `import_id`; without it the request waits for the import, as scripts expect). Every import writes an `import_log` row (see Import log). A related endpoint, `POST /api/imports/logger`, is used by data loggers rather than this page.
 - **Notes/gotchas:**
   - The import is rejected as a whole if any of these is true: duplicate timestamps for a series, an unknown `sampling_point_id`, a target that is the *result* of a calculation ("Calculated values cannot be imported"), any **verified** observation (verification = 1) already in the date range, including the calculated results that depend on the series ("Import blocked: verified (approved) data already exists…"), a period length that does not match the series timestep, mixed timezones, or a timezone offset different from the one in Settings. Timestamps without an offset are taken as-is.
   - Empty or non-numeric values become `-9900`. Since 4.502.39 every `-9900` value is stored with validity -1, whatever validity the file sends. Gaps between the series' last stored `to_time` and the new data are filled with `-9900` rows (validity -1, verification 3).
   - Auto-validation flags only rows that are not verified and currently valid. When it flags a value, that validity is copied to the other members of the series' sampling-point group that are in the same file.
   - Unlike the logger endpoint, CSV import does not run the extra recalculation of dependent calculated series after the import is saved.
+  - Background imports run one at a time per API worker process; a second upload waits as *Queued*. If the API process stops mid-import, nothing from that import is saved and the log shows it as *Interrupted* within about five minutes.
+
+#### Import log (lower part of the Import page)
+
+- **Purpose:** Every import, manual or API, with when it ran, how it ended and what it wrote, so an operator can tell what happened to an upload without looking in the database.
+- **Required permission:** the same as the Import page. The old `/processing/importlog` route redirects to `/processing/import`.
+- **Features:**
+  - One row per import, newest first: **Status** (Queued, Running, Done, Failed, Interrupted), **Type** (Manual = uploaded in RAVEN; API = scripts and data loggers), **What** (Observations (E1a), Logger push, PNSD, Metadata: <table>), File, Size, User, Started, Finished, Took, **Stage** (while running: Checking N rows, Scaling, Calculating…, Writing N values, Committing), Rows in file, Inserted, Updated, Sampling points, Data from/to, **Error**.
+  - Filters: Type (All/Manual/API) and **Include logger pushes** (off by default: loggers push every few minutes and would bury the uploads). A search box and column filters as on other tables.
+  - A **Columns** button to show or hide columns, remembered per browser. Shown by default: Status, File, Started, Took, Rows in file, Inserted, Sampling points and Error; the others (Type, What, Size, User, Finished, Stage, Updated, Data from, Data to) can be switched on. Status is always shown.
+  - Refreshes itself every 5 seconds while an import is queued or running.
+- **Data written/read:** reads `import_log` (migration 045). API: `GET /api/imports/log?kind=&status=&include_logger=&limit=` and `GET /api/imports/log/<id>`. The import endpoints (`/api/imports/observations`, `/logger`, `/pnsd`, `/api/imports/<table>`, `/api/v2/imports/<table>`) write it on their own connection, so a failed import still records its error.
+- **Notes/gotchas:**
+  - Rows older than 90 days are deleted.
+  - An import whose API process stopped (restart, out of memory) is marked *Interrupted* once its heartbeat is five minutes old; upload it again.
+  - Times are shown in the browser's local time; Data from/to are as stored.
 
 ### Auto validate — `/processing/autovalidate`
 ![Auto validate](assets/screenshots/processing_autovalidate.png)

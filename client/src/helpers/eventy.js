@@ -25,6 +25,9 @@ const Eventy = {
   listen: (e, f) => {
     emitter.on(e, f);
   },
+  off: (e, f) => {
+    emitter.off(e, f);
+  },
   emit: (e, f) => {
     emitter.emit(e, f);
   }

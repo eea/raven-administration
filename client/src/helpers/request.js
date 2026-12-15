@@ -37,11 +37,13 @@ export const Post = async (url, data) => {
   return await Request(payload);
 };
 
+// X-Raven-Source tells the API an upload came from the web client, so the import
+// log records it as "manual" rather than "api".
 export const Upload = async (url, data) => {
   const payload = {
     method: "post",
     url: url,
-    headers: { "Content-Type": "multipart/form-data" },
+    headers: { "Content-Type": "multipart/form-data", "X-Raven-Source": "web" },
     data: data
   };
   return await Request(payload);
