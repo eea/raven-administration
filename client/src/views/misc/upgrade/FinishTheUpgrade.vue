@@ -40,6 +40,8 @@ const load = async () => {
   try {
     const data = await Service.tasks();
     tasks.value = data?.tasks ?? [];
+    // Lets the menu hide this page once nothing is left.
+    Eventy.emit("upgrade-tasks", tasks.value.length);
   } finally {
     loading.value = false;
   }

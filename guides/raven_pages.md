@@ -1443,6 +1443,7 @@ deployment were left out.*
 - **Notes/gotchas:**
   - On a database that was never migrated, the page can still list real gaps, or show nothing.
   - "Rebuild" acts only on the example ids returned (a limited sample), so it may need to be run more than once.
+  - The menu item is hidden once the list is empty (checked when the menu loads and each time the page opens). The page is still reachable at `/misc/upgrade`.
 
 ### Users — `/acess/users`
 ![Users](assets/screenshots/acess_users.png)

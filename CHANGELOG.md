@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- **Finish the upgrade leaves the menu when it is done.** Misc → Finish the upgrade is
+  hidden once its checklist is empty; the page is still at `/misc/upgrade`.
 - **PNSD heatmap in Historical data.** A PNSD sampling point (pollutant 6004) is drawn as
   a heatmap: time × particle size (log), concentration as colour (log, 2nd–98th
   percentile), with a tooltip per cell. Raw shows every scan with invalid ones grey;

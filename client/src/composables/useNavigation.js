@@ -122,6 +122,8 @@ const pluginModules = import.meta.glob("../plugins/*/index.js", { eager: true })
 const modules = ref([]);
 const version = ref({ current: "-", isLatest: true });
 const pluginStatus = ref({});
+// Number of open Finish-the-upgrade tasks; null until known (or if the check fails).
+const upgradeOutstanding = ref(null);
 const user = reactive({ name: "", initials: "" });
 let initialised = false;
 
@@ -217,7 +219,8 @@ const getmodules = () => {
         { name: "Local AQI", comp: "Aqi", show: jwt.management && jwt.allnetworks },
         { name: "Notifications", comp: "Notifications", show: jwt.management && jwt.allnetworks },
         { name: "Plugins", comp: "PluginManager", show: jwt.management && jwt.allnetworks },
-        { name: "Finish the upgrade", comp: "FinishTheUpgrade", show: jwt.management && jwt.allnetworks }
+        // Hidden once the upgrade checklist is empty (null = not known yet: show it).
+        { name: "Finish the upgrade", comp: "FinishTheUpgrade", show: jwt.management && jwt.allnetworks && upgradeOutstanding.value !== 0 }
       ]
     },
     {
@@ -282,13 +285,35 @@ const loadPluginStatus = async () => {
   refresh();
 };
 
+// Only management + allnetworks may read the checklist; anyone else would get a 403.
+const loadUpgradeStatus = async () => {
+  const token = sessionStorage.getItem("token");
+  if (!token) return;
+  const jwt = jwtDecode(token);
+  if (!(jwt.management && jwt.allnetworks)) return;
+  try {
+    const data = await Get("/api/management/upgrade/tasks");
+    upgradeOutstanding.value = typeof data?.total === "number" ? data.total : null;
+  } catch {
+    upgradeOutstanding.value = null;
+  }
+  refresh();
+};
+
+const setUpgradeOutstanding = (n) => {
+  upgradeOutstanding.value = typeof n === "number" ? n : null;
+  refresh();
+};
+
 const init = async () => {
   refresh();
   if (initialised) return;
   initialised = true;
   Eventy.listen("plugins-updated", loadPluginStatus);
+  // Finish the upgrade reports its count each time it loads, so the menu follows it.
+  Eventy.listen("upgrade-tasks", setUpgradeOutstanding);
   version.value = await Version.get();
-  await loadPluginStatus();
+  await Promise.all([loadPluginStatus(), loadUpgradeStatus()]);
 };
 
 /** Visible groups with only their visible items. */
