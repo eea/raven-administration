@@ -20,18 +20,21 @@ const repairing = ref("");
 
 // Which page each task sends you to. Kept here rather than in the API so the
 // backend does not have to know what the client's routes are called.
+// Where "Go to" leads. The regime, link and compliance tables live inside Management ->
+// Assessment (step 1-3, view=table); their standalone routes are only deep links now.
+const ASSESSMENT = (step) => ({ name: "Assessment", query: { step, view: "table" } });
 const ROUTES = {
-  "regime-identifiers": "AssessmentRegimes",
-  "regime-no-zone": "AssessmentRegimes",
-  "classification-document-missing": "Documents",
-  "settings-incomplete": "Settings",
-  "stations-no-eoi": "Stations",
-  "authorities-no-email": "Authorities",
-  "compliance-not-calculated": "Dataflow",
-  "sampling-points-no-regime": "AssessmentRegimes",
-  "no-sampling-point-locations": "SamplingPoints",
-  "srs-id-format": "SpatialRepresentativeness",
-  "cam-srs-dangling": "ComplianceAssessmentMethod"
+  "regime-identifiers": ASSESSMENT(1),
+  "regime-no-zone": ASSESSMENT(1),
+  "classification-document-missing": { name: "Documents" },
+  "settings-incomplete": { name: "Settings" },
+  "stations-no-eoi": { name: "Stations" },
+  "authorities-no-email": { name: "Authorities" },
+  "compliance-not-calculated": { name: "Dataflow" },
+  "sampling-points-no-regime": { name: "Assessment", query: { step: 2 } },
+  "no-sampling-point-locations": { name: "SamplingPoints" },
+  "srs-id-format": { name: "SpatialRepresentativeness" },
+  "cam-srs-dangling": ASSESSMENT(3)
 };
 
 const router = useRouter();
@@ -52,8 +55,8 @@ const load = async () => {
 onMounted(load);
 
 const goto = (task) => {
-  const name = ROUTES[task.id];
-  if (name) router.push({ name });
+  const to = ROUTES[task.id];
+  if (to) router.push(to);
 };
 
 // The one task this page can complete on your behalf. Everything else is a

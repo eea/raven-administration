@@ -180,7 +180,7 @@ def persist_compliance(cursor, reporting_year, directive=None, pollutants=None, 
                 'assessment_regime_id': None,
                 'assessment_data_id': None,
                 'reason': 'not linked to any assessment regime for the year. Add a link '
-                          'on Management -> Assessment Data, or leave it out of compliance.',
+                          'on Management -> Assessment, step 2 (Sampling points), or leave it out of compliance.',
             })
             continue
 

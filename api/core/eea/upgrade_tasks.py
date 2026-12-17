@@ -101,8 +101,8 @@ def _check_regime_identifiers(cursor) -> Optional[Task]:
             'segments. Reportnet 3 rejects the AssessmentRegimeZone table outright, and '
             'Raven refuses to save any change to these rows until the identifier is '
             'corrected — including changes to completely unrelated fields.',
-        where='Assessment Regime Zones',
-        how=['Open Assessment Regime Zones.',
+        where='Assessment → Regimes',
+        how=['Open Management → Assessment, step 1 (Regimes), and choose Table.',
              'Each affected regime offers "Repair identifier", which rebuilds the id from '
              'the regime\'s own zone, pollutant, objective, target, metric and year.',
              'A regime missing any of those cannot be repaired until you fill it in — the '
@@ -122,8 +122,9 @@ def _check_regimes_without_zone(cursor) -> Optional[Task]:
         why='ARZ_03 ZoneId is mandatory, and the AssessmentRegimeId is built from it. '
             'Without a zone the regime cannot be reported and its identifier cannot be '
             'repaired, so it is stuck until someone says which zone it belongs to.',
-        where='Assessment Regime Zones',
-        how=['Open Assessment Regime Zones and find the regimes listed below.',
+        where='Assessment → Regimes',
+        how=['Open Management → Assessment, step 1 (Regimes), choose Table and find the '
+             'regimes listed below.',
              'Set the zone. The identifier often names it already — a regime called '
              '"…MT0001…" almost certainly belongs to zone ZON-MT0001, but only you can '
              'confirm that.',
@@ -252,10 +253,11 @@ def _check_sampling_points_without_regime(cursor) -> Optional[Task]:
             'pollutant. These series are exported as measurements, but say nothing about '
             'whether a limit value was met — so the submission reports the air without '
             'assessing it.',
-        where='Assessment Regime Zones → Assessment data',
-        how=['Open Assessment Regime Zones.',
-             'For each regime, link the sampling points that measure its pollutant.',
-             'Then run Recalculate compliance on the Dataflow page.'],
+        where='Assessment → Sampling points',
+        how=['Open Management → Assessment, step 2 (Sampling points).',
+             'Use "Link missing" to link the sampling points that measure each regime\'s '
+             'pollutant.',
+             'Then recalculate on step 3 (Compliance), or on the Dataflow page.'],
         severity=RECOMMENDED, count=n,
         examples=_column(cursor, """
             select sp.id from sampling_points sp
@@ -334,7 +336,7 @@ def _check_srs_id_format(cursor) -> Optional[Task]:
              'pollutant), reporting metric and year, then save.',
              'An SRSId already reported to the EEA should not change; only rename areas that '
              'have not been submitted yet.',
-             'Update any Compliance Assessment Method row that pointed at the old SRSId.'],
+             'Compliance rows that pointed at the old SRSId follow automatically.'],
         severity=BLOCKER, count=len(bad), examples=bad[:5])
 
 
@@ -352,13 +354,14 @@ def _check_cam_srs_dangling(cursor) -> Optional[Task]:
         return None
     return Task(
         id='cam-srs-dangling',
-        title=f'{len(ids)} Compliance Assessment Method SRSId(s) name no spatial '
+        title=f'{len(ids)} compliance (CAM) SRSId(s) name no spatial '
               f'representativeness area',
         why='CAM_16 SRSId links a compliance row to an area in the SpatialRepresentativeness '
             'table, and Reportnet 3 checks the link. These SRSIds have no area, usually '
             'because the area was renamed or deleted after the CAM row was filled in.',
-        where='Compliance Assessment Method',
-        how=['Open Compliance Assessment Method and filter on the SRSIds below.',
+        where='Assessment → Compliance',
+        how=['Open Management → Assessment, step 3 (Compliance), choose Edit table and '
+             'filter on the SRSIds below.',
              'Choose the area\'s current SRSId, or clear the field if the row has no area.',
              'Or create the missing area on Spatial Representativeness.'],
         severity=BLOCKER, count=len(ids), examples=ids[:5])
@@ -419,7 +422,7 @@ def conversion_notes(finish: dict | None) -> list[dict]:
                 'rebuilt from each regime\'s own zone, pollutant, objective, target, '
                 'metric and year. Assessment data and compliance rows followed '
                 'automatically.',
-            where='Assessment Regime Zones',
+            where='Assessment → Regimes',
             how=['Nothing to do. The list is recorded in the run report if you need to '
                  'map an old identifier to its replacement.'],
             severity=INFO, count=len(repaired),

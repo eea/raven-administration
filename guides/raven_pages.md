@@ -938,7 +938,7 @@ Most pages use the same layout: a toolbar, an AG Grid table and a create/edit di
     - Fix for those three: complete the metadata, or switch EEA Reporting off on the Stations and Sampling Points pages.
     - No reporting timezone in Settings, for users who cannot see the blocker panel.
     - Exported sampling points whose unit or time resolution is not a term of the AQR3 codelist (a database seeded with abbreviations such as `h` or `5min`). Fix: refresh the EEA vocabularies and pick the matching term.
-    - Pollution level adjustments whose AttainmentId no compliance row has. Fix: recalculate compliance, or pick the attainment again on Management → Pollution Level Adjustment.
+    - Pollution level adjustments whose AttainmentId no compliance row has. Fix: recalculate compliance, or pick the attainment again on Management → Pollution Level Adjustments.
 - **Data sources**:
   - `GET /api/dataflow/csv/tables` (the list of AQR3 tables).
   - `GET /api/dataflow/csv/available_years` (sampling_points from/to).
@@ -1454,7 +1454,7 @@ deployment were left out.*
 - **Features:**
   - "Checking…" while loading. With nothing left: a green **Nothing outstanding** box that points to Dataflow.
   - Otherwise a summary ("N things to finish…, M of which Reportnet 3 will reject the submission over") and one card per task: a badge (**Must fix** = blocker, red; **Should fix** = recommended, yellow), title, *why*, numbered *how* steps, example ids ("… and N more").
-  - A **Go to <where>** button that opens the page to fix it: Assessment regimes (identifier format, regime without zone, sampling points not linked to a regime), Documents (missing classification document), Settings (country/timezone not set), Stations (no EoI code), Authorities (no e-mail), Dataflow (compliance not calculated), Sampling Points (no location history), Spatial Representativeness (SRSId not in the mandatory format), Compliance Assessment Method (SRSId naming no spatial representativeness area).
+  - A **Go to <where>** button that opens the page to fix it: Assessment → Regimes table (identifier format, regime without zone), Assessment → Sampling points (sampling points not linked to a regime), Documents (missing classification document), Settings (country/timezone not set), Stations (no EoI code), Authorities (no e-mail), Dataflow (compliance not calculated), Sampling Points (no location history), Spatial Representativeness (SRSId not in the mandatory format or naming no existing sampling point or zone), Assessment → Compliance, Edit table (SRSId naming no spatial representativeness area).
   - For badly formatted regime identifiers (not `ARE_…`), the button **Rebuild N identifier(s) now** calls `/api/management/assessmentregimes/repair-id` for each example. It reports how many were rebuilt and which failed because data is missing.
 - **Data written/read:** read-only `GET /api/management/upgrade/tasks` over `assessment_regimes`, `documents`, `settings`, `stations`, `authorities`, `sampling_points`, `assessment_data`, SPL and compliance tables. The repair action updates `assessment_regimes` ids.
 - **Notes/gotchas:**

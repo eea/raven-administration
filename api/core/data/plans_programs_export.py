@@ -738,7 +738,7 @@ class PlansAndProgramsExport:
                     f"(PollutantId {row['pollutant_id']}) but is linked to "
                     f"{assessment_regime_id}, a regime for "
                     f"{row.get('regime_pollutant')} (PollutantId {regime_pollutant_id}). "
-                    f"Correct the link on Management -> Assessment Data, or the "
+                    f"Correct the link on Management -> Assessment, step 2 (Sampling points), or the "
                     f"regime's pollutant.",
                     method_id, assessment_regime_id, row.get('assessment_data_id'))
 

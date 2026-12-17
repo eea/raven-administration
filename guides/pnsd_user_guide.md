@@ -57,7 +57,7 @@ the instrument, not of each scan. It is therefore set once, on the sampling poin
 
 ![The Edit Sampling Point dialog with the PNSD Inversion dropdown open](assets/screenshots/pnsd_samplingpoints__pnsd_inversion.png)
 
-The process (Management → Processes) describes the instrument as usual: for example an
+The process (Management → Sampling Processes) describes the instrument as usual: for example an
 SMPS or a CPC from the measurement equipment list.
 
 ## 4. Import PNSD data
