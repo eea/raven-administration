@@ -308,20 +308,26 @@ def _check_compliance_empty(cursor) -> Optional[Task]:
 
 def _check_srs_id_format(cursor) -> Optional[Task]:
     """SRS_02. The editor refuses an SRSId outside the mandatory format, but an area
-    that arrived another way (an older Raven, SQL, a migration) was never checked."""
-    from core.eea.id_generator import is_valid_identifier
+    that arrived another way (an older Raven, SQL, a migration) was never checked.
+    The shape alone is not enough: the subject has to be a sampling point or a zone
+    and pollutant, and the metric a reporting metric (core.eea.srs_id)."""
+    from core.eea.srs_id import SrsReferences, srs_id_problem
     ids = _column(cursor, "select distinct srs_id from spatial_representativeness "
                           "where srs_id is not null order by srs_id", limit=100000)
-    bad = [i for i in ids if not is_valid_identifier('SRSId', i)]
+    refs = SrsReferences.load(cursor)
+    bad = [f'{i} ({problem.lower()})' for i in ids
+           if (problem := srs_id_problem(i, refs))]
     if not bad:
         return None
     return Task(
         id='srs-id-format',
-        title=f'{len(bad)} spatial representativeness SRSId(s) are not in the mandatory format',
+        title=f'{len(bad)} spatial representativeness SRSId(s) are not in the mandatory format '
+              f'or name no existing sampling point or zone',
         why='AQR3 SRS_02 SRSId is fully mandatory: SRS_<ZoneId>_<PollutantId>_<ReportingMetric>_'
             '<ReportingYear>_<n> for an area a model defined, or SRS_<AssessmentMethodId>_'
             '<ReportingMetric>_<ReportingYear>_<n> for a sampling point. Reportnet 3 rejects '
-            'the SpatialRepresentativeness table with any other identifier.',
+            'the SpatialRepresentativeness table with any other identifier, and an id whose '
+            'AssessmentMethodId or zone does not exist links to nothing.',
         where='Spatial Representativeness',
         how=['Open Spatial Representativeness and edit each area listed below.',
              'Press Generate to build the identifier from the sampling point (or zone and '

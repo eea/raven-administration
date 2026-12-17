@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- **Verify: every station with data, working year list.** The station list and its
+  years now come from the data range rather than the activity period, so stations whose
+  sampling points have no activity end are listed with their years (on Malta, Attard
+  and St. Paul's Bay were missing, and Gharb and Zejtun had an empty year list). The
+  chosen year is kept when you change station if that station has data for it. Two
+  stations with the same name show their id (*Msida Station (STA-MT00005)*).
+- **Stricter SRSId check.** An SRSId must also name something that exists: its middle
+  part an existing sampling point (AssessmentMethodId) or an existing zone plus a 4-digit
+  pollutant, and its metric a reporting metric. `SRS_TEST_SPO_VLT_PM10_aMean_2025_1` had
+  the right shape and passed before. The editor refuses such ids, Spatial
+  Representativeness shows them in red (Id format: *Unknown sampling point or zone* /
+  *Unknown reporting metric*), and Finish the upgrade lists them with the reason.
 - **CAM CorrectionFlag and SRSId filled where Raven can tell.** Recalculate compliance
   sets CorrectionFlag X (not applicable) for a sampling point whose processes in the year
   all use the reference method or have none (equivalence `ref`/`noRef`), as for model

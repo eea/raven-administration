@@ -660,7 +660,7 @@ Most pages use the same layout: a toolbar, an AG Grid table and a create/edit di
 - **Purpose:** Spatial representativeness areas of sampling points or models, and exceedance extents. Feeds AQR3 **SRS** (SpatialRepresentativeness), **SRI** (SRSInline, the grid cells) and **SRE** (SRSExternal, the GeoTIFF reference). CAM_16 links to the SRS Id.
 - **Required permission:** `management`. The API also requires only `management`.
 - **Features:**
-  - An SRS Id that is not in the mandatory AQR3 format (an area that arrived from an older Raven, SQL or a migration) is shown in **red**. The **Id format** column (off by default; turn it on under Columns) says OK or Wrong format, so filtering on it lists only the ones to fix. Finish the upgrade reports the same.
+  - An SRS Id that is not in the mandatory AQR3 format, or whose middle part names no existing sampling point (AssessmentMethodId) or zone and pollutant, or whose metric is not a reporting metric, is shown in **red**. Such areas usually arrived from an older Raven, SQL or a migration. The **Id format** column (off by default; turn it on under Columns) says OK, Wrong format, Unknown sampling point or zone, or Unknown reporting metric, so filtering on it lists only the ones to fix. The editor refuses the same ids on save, and Finish the upgrade reports them.
   - Grid, search, Add, Edit, Delete, **Duplicate** (enabled in the context menu), CSV **Upload** and **Download**. The CSV holds the applications only, without the cells.
   - Key: **SRS Application Id**. The grid shows a **Cells** count.
   - **Custom dialog**:

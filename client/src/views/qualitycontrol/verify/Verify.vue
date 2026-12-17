@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted, shallowRef, nextTick } from "vue";
+import { ref, computed, onMounted, shallowRef, nextTick, watch } from "vue";
 import CommonLayout from "../../../components/CommonLayout.vue";
 import ToolBar from "../../../components/ToolBar.vue";
 import Container from "../../../components/Container.vue";
@@ -131,16 +131,25 @@ const getRowStyle = (params) => {
 
 // COMPUTED //
 
+// The station's data years, newest first. A pure computed: it used to set `year` as a
+// side effect, which a computed must not do.
 const cmp_years = computed(() => {
   const s = stations.value.find((p) => p.id == stationId.value);
-  if (!s) return "";
-
-  year.value = String(s.to_year);
+  if (!s || s.from_year == null || s.to_year == null) return [];
   const l = s.to_year - s.from_year + 1;
-  return Array.from({ length: l }, (_, i) => i + s.from_year)
-    .reverse()
-    .map((p) => String(p));
+  return Array.from({ length: l }, (_, i) => String(s.to_year - i));
 });
+
+// A new station keeps the chosen year when it has data for it, else takes its latest.
+watch(cmp_years, (years) => {
+  if (!years.includes(year.value)) year.value = years[0] || "";
+});
+
+// Two stations may share a name (Malta has two "Msida Station"s); add the id to those.
+const stationLabel = (st) => {
+  const twins = stations.value.filter((o) => o.name === st.name).length > 1;
+  return twins ? `${st.name} (${st.id})` : st.name;
+};
 
 // Optional favorite filter: narrows the station list to the stations that hold the
 // favorite's series, and the datasets to those series. String-normalize ids —
@@ -260,7 +269,7 @@ const onDownload = () => {
         <div>
           <div class="font-bold">Station</div>
           <select class="select w-56" v-model="stationId">
-            <option v-for="opt in cmp_stations" :key="opt.id" :value="opt.id">{{ opt.name }}</option>
+            <option v-for="opt in cmp_stations" :key="opt.id" :value="opt.id">{{ stationLabel(opt) }}</option>
           </select>
         </div>
         <div>
@@ -271,7 +280,7 @@ const onDownload = () => {
         </div>
         <div>
           <div>&nbsp;</div>
-          <button class="button" @click="showDatasets">Show datasets</button>
+          <button class="button" :disabled="!year" @click="showDatasets">Show datasets</button>
         </div>
         <div>
           <div>&nbsp;</div>

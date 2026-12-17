@@ -4,7 +4,8 @@ from core.jwt_ext_custom import jwt_required_with_management_claim
 from core.data.csv_import import csv_response, import_rows, read_csv_rows
 from core.database import CursorFromPool
 from core.eea.id_generator import (EEAIDGenerator, IdentifierError, SEP, SRS_INDEX_MAX,
-                                   is_valid_identifier, validate_identifier)
+                                   validate_identifier)
+from core.eea.srs_id import UNKNOWN_METRIC, UNKNOWN_SUBJECT, SrsReferences, srs_id_problem
 from core.reporting.aqr3.attachments import AttachmentReferenceError, validate_reference
 from core.reporting.aqr3.grid import GridError, points_to_inspire_grid, validate_resolution
 from .models import SpatialRepresentativenessModel, SrImportModel, DeleteModel
@@ -352,10 +353,11 @@ def get_all():
             ORDER BY LOWER(sr.srs_id), sr.srs_application DESC
         """)
         rows = cursor.fetchall()
-    # The same rule the editor enforces and Finish the upgrade reports, so an area that
-    # arrived another way (an older Raven, SQL, a migration) shows up in the grid.
+        # The same rule the editor enforces and Finish the upgrade reports, so an area
+        # that arrived another way (an older Raven, SQL, a migration) shows up in the grid.
+        refs = SrsReferences.load(cursor)
     for r in rows:
-        r['srs_id_format'] = 'OK' if is_valid_identifier('SRSId', r['srs_id']) else 'Wrong format'
+        r['srs_id_format'] = srs_id_problem(r['srs_id'], refs) or 'OK'
     return jsonify(rows)
 
 
@@ -377,6 +379,14 @@ def _validated(cursor, obj):
     except IdentifierError:
         raise BadRequest(f'SRS Id {obj.srs_id!r} does not follow the mandatory AQR3 format: '
                          f'{SRS_ID_FORMATS}. Use Generate to build it.')
+    problem = srs_id_problem(srs_id, SrsReferences.load(cursor))
+    if problem == UNKNOWN_SUBJECT:
+        raise BadRequest(f'SRS Id {srs_id!r} names no existing sampling point (its '
+                         f'AssessmentMethodId) and no existing zone and 4-digit pollutant. '
+                         f'Use Generate to build it.')
+    if problem == UNKNOWN_METRIC:
+        raise BadRequest(f'SRS Id {srs_id!r} has no known reporting metric. '
+                         f'Use Generate to build it.')
     obj = obj.model_copy(update={'srs_id': srs_id})
     if obj.srs_application not in APPLICATIONS:
         raise BadRequest(f'SRS Application must be one of {", ".join(APPLICATIONS)} '

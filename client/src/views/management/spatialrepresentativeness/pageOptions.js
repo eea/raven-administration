@@ -20,7 +20,7 @@ const pageOptions = (lookups) => {
         enableInEdit: true,
         showInGrid: true,
         // Red when the API says the SRSId is not in the mandatory format.
-        cls_func: (row) => (row.srs_id_format === "Wrong format" ? "text-nord11 font-bold" : "")
+        cls_func: (row) => (row.srs_id_format && row.srs_id_format !== "OK" ? "text-nord11 font-bold" : "")
       },
       {
         // AQR3 SRS_04: spo_sr | exc_sr.
@@ -108,7 +108,8 @@ const pageOptions = (lookups) => {
       },
       {
         // Computed by the API with the editor's own rule. Off by default; switch it on
-        // under Columns and filter on "Wrong format" to list only the ones to fix.
+        // under Columns: OK, Wrong format, Unknown sampling point or zone, or Unknown
+        // reporting metric. Filter on it to list only the ones to fix.
         type: "gridOnly",
         label: "Id format",
         prop: "srs_id_format",
@@ -117,7 +118,7 @@ const pageOptions = (lookups) => {
         enableInEdit: false,
         showInGrid: false,
         defaultHidden: true,
-        cls_func: (row) => (row.srs_id_format === "Wrong format" ? "text-nord11 font-bold" : "text-nord14")
+        cls_func: (row) => (row.srs_id_format === "OK" ? "text-nord14" : "text-nord11 font-bold")
       }
     ],
     lookups: lookups

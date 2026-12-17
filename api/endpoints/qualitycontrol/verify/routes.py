@@ -82,20 +82,27 @@ def stations():
     with CursorFromPool() as cursor:
         cursor.execute(f"""
             {with_network_sql}
-            select 
-                st.id, 
-                st.name, 
-                min(extract(year from sp.data_from_time))::int as from_year, 
-                max(extract(year from sp.data_to_time))::int as to_year,
+            -- The years come from the data range (data_from_time/data_to_time, kept by
+            -- the observations trigger), so only points that hold data take part. This
+            -- used to filter on the activity period (from_time/to_time) instead: a
+            -- station whose points had data but no activity end was left out, or listed
+            -- with no years at all, and the year list stopped at the activity end.
+            -- data_to_time is the END of the last observation, so a series ending at
+            -- 2027-01-01 00:00 ends in 2026.
+            select
+                st.id,
+                st.name,
+                min(extract(year from sp.data_from_time))::int as from_year,
+                max(extract(year from sp.data_to_time - interval '1 microsecond'))::int as to_year,
                 -- Lets the client narrow the station list to a favorite's series.
                 array_agg(sp.id order by sp.id) as sampling_point_ids
-            from stations st, sampling_points sp, network_access n
-            where sp.station_id = st.id
-            and n.id = st.network_id
-            and from_time is not null
-            and to_time is not null
+            from stations st
+            join sampling_points sp on sp.station_id = st.id
+            join network_access n on n.id = st.network_id
+            where sp.data_from_time is not null
+              and sp.data_to_time is not null
             group by st.id, st.name
-            order by LOWER(st.name)
+            order by LOWER(st.name), st.id
         """, n_param)
         stations = cursor.fetchall()
         return jsonify(stations)
