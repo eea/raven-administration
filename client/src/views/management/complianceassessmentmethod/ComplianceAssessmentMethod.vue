@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, inject } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import Manager from "../../../components/n-manager/Manager.vue";
 import CircleHover from "../../../components/CircleHover.vue";
@@ -20,6 +20,9 @@ const props = defineProps({
   embedded: { type: Boolean, default: false },
   year: { type: Number, default: null }
 });
+// Inside Assessment: the toolbar's full-page icon opens this table on its own page.
+const openFullPage = inject("assessmentFullPage", null);
+const fullPage = props.embedded && openFullPage ? () => openFullPage("ComplianceAssessmentMethod", 3) : null;
 const emit = defineEmits(["changed"]);
 
 const route = useRoute();
@@ -89,7 +92,7 @@ const back = () => router.push({ name: "Assessment", query: { year: year.value, 
 </script>
 
 <template>
-  <Manager
+  <Manager :full-page="fullPage"
     :key="`${year}-${dataVersion}`"
     name="Compliance assessment method"
     :options="options"

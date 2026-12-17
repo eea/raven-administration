@@ -1,5 +1,5 @@
 <script setup>
-import { nextTick, onMounted, ref } from "vue";
+import { nextTick, onMounted, ref, inject } from "vue";
 import { useRoute } from "vue-router";
 import Manager from "../../../components/n-manager/Manager.vue";
 import CircleHover from "../../../components/CircleHover.vue";
@@ -20,6 +20,9 @@ import IconGenerate from "~icons/material-symbols/wand-stars";
 
 // embedded: shown inside Management -> Assessment, which has the linker itself.
 const props = defineProps({ embedded: { type: Boolean, default: false } });
+// Inside Assessment: the toolbar's full-page icon opens this table on its own page.
+const openFullPage = inject("assessmentFullPage", null);
+const fullPage = props.embedded && openFullPage ? () => openFullPage("AssessmentData", 2) : null;
 const emit = defineEmits(["changed"]);
 
 const route = useRoute();
@@ -72,7 +75,7 @@ onMounted(async () => {
   <generate-assessment-data v-if="!embedded" :show="showGenerate" :initial-year="wizardYear"
                             @close="showGenerate = false" @linked="dataVersion++" />
 
-  <Manager :key="dataVersion" name="Assessment data" :options="options" :service="pageService"
+  <Manager :full-page="fullPage" :key="dataVersion" name="Assessment data" :options="options" :service="pageService"
            :crud-component="AssessmentDataCrud" :embedded="embedded" :initial-add="initialAdd"
            @changed="emit('changed')">
     <template v-if="!embedded" #toolbar>

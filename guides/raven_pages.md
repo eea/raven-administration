@@ -96,7 +96,7 @@ Layout: a progress bar, toast messages, the session expiry banner, the **sidebar
 
 The AQR3 table codes used below are AUT, STA, SPO, SPL, SPP, MOE, MRI, MRE, ZGE, ARZ, CAM, SRS, SRI, SRE, ADJ and DOC.
 
-**Menu placement.** The sidebar's **Management** group lists Documents, Authorities, Zones, Networks, Stations, Sampling Points, Sampling Processes, Assessment, Spatial Representativeness, Models / OBE and Pollution Level Adjustments. **Assessment regime zones**, **Assessment data** and **Compliance assessment method** have no menu entry of their own. You reach them inside Assessment (each step's "table" view, or "Open as full page"), through deep links (`?focus=`), or by typing the route.
+**Menu placement.** The sidebar's **Management** group lists Documents, Authorities, Zones, Networks, Stations, Sampling Points, Sampling Processes, Assessment, Spatial Representativeness, Models / OBE and Pollution Level Adjustments. **Assessment regime zones**, **Assessment data** and **Compliance assessment method** have no menu entry of their own. You reach them inside Assessment (each step's **Table** view, or its **Open as full page** icon next to Columns), through deep links (`?focus=`), or by typing the route.
 
 **Permission claims** (JWT). `management` shows a page. `management && allnetworks` shows it only to users who can see all networks. The API sometimes asks for more than the menu does. Those cases are listed under each page.
 
@@ -128,7 +128,7 @@ Most pages use the same layout: a toolbar, an AG Grid table and a create/edit di
   - Page-specific items
   - Always present: **Copy cell value**, **Copy rows as CSV** and **Copy headers as CSV** (to the clipboard).
 - **Deep link `?focus=<key>[,<key>…]`** selects, highlights (yellow) and scrolls to those rows, and clears the search box first. A composite key is written as its values joined with `|`. If the row is missing, a warning toast appears. Compliance feedback links on Dataflow and Assessment use this.
-- **`?from=setup`**: when a page is opened from Assessment ("Open as full page"), an **← Assessment** button appears in the toolbar and returns to the same year, step and table view.
+- **`?from=setup`**: when a page is opened from Assessment (the **Open as full page** icon), an **← Assessment** button appears in the toolbar and returns to the same year, step and table view.
 
 **Create/Edit dialog** (generic)
 - Titled "Create <Entity>" or "Edit <Entity>".
@@ -589,16 +589,16 @@ Most pages use the same layout: a toolbar, an AG Grid table and a create/edit di
   - **Overview:** one card per step with the year's counts, what is missing (for regimes both the combinations assessed in a zone and all EEA combinations), and buttons to review or fix it (Review regimes, Generate n, Review links, Link n, View, Calculate/Recalculate). A year with no regimes shows "<year> is not set up yet" with **Start: generate regimes →**.
   - **Step 1 – Regimes.** Opens on the year's regimes with Zone, Pollutant, Objective, Classification and **Linked methods**. A count of 0 is shown in red bold. Double-click a regime, or right-click → **Linked sampling points / models**, to open the links dialog. This is the only place a model is linked.
     - **Generate missing (n):** the embedded generator. It offers the **Only pollutants assessed in the zone (measured or modelled)** checkbox, **Refresh**, Classification Document, the editable Classification column and **Generate**. **← Back to list** returns.
-    - **Table:** the embedded Assessment regime zones manager, covering every year, with **Open as full page**.
+    - **Table:** the embedded Assessment regime zones manager, covering every year, with an **Open as full page** icon (⤢) next to **Columns** in its toolbar.
   - **Step 2 – Sampling points.** Opens on the year's links: Zone, Pollutant, Objective, Assessed by, Kind, Type, Valid to and Check.
     - **Link missing (n):** the embedded by-zone linker with **Link**.
-    - **Table:** the embedded Assessment data manager, with **Open as full page**.
+    - **Table:** the embedded Assessment data manager, with an **Open as full page** icon (⤢) next to **Columns** in its toolbar.
     - An amber expandable notice lists **regimes with no sampling point that could be linked**. Each has **Link model…**, which opens the links dialog, and **Delete**, which deletes the regime after a confirm. Its links and compliance rows go with it.
   - **Step 3 – Compliance.**
     - **Summary:** read-only CAM grid with Zone, Pollutant, Objective, Assessed by, Type, Exceeds (Y in red), Level ("missing" in red), Coverage % and Preliminary. Retracted rows are struck through. A count line has a link to the rows without a pollution level.
     - **Calculate <year>** / **Recalculate <year>** button. It is disabled when nothing is linked.
     - After a run, the **compliance feedback** box shows rows written, skipped counts by reason, out-of-scope points, regimes with no rows, and per-entry links to fix things: "Add a link →", the regime, the sampling point or model, and "link by zone →".
-    - **Edit table:** the embedded Compliance assessment method manager for the year, with **Open as full page**.
+    - **Table:** the embedded Compliance assessment method manager for the year, with an **Open as full page** icon (⤢) next to **Columns** in its toolbar.
   - **Linked sampling points / models dialog**:
     - Lists links with Assessment method, Kind, Assessment type, Valid from/to and Description, each with **Edit** (inline; only types valid for that method) and **Delete** (with a warning confirm).
     - **Add sampling points / models…** opens a multi-add view. Choose Assessment type (which filters to sampling points, MOD_ or OBE_), Search, Valid from/to and Description, tick candidates (or tick all), then click **Link N selected**. **Back** returns to the list.
@@ -1454,7 +1454,7 @@ deployment were left out.*
 - **Features:**
   - "Checking…" while loading. With nothing left: a green **Nothing outstanding** box that points to Dataflow.
   - Otherwise a summary ("N things to finish…, M of which Reportnet 3 will reject the submission over") and one card per task: a badge (**Must fix** = blocker, red; **Should fix** = recommended, yellow), title, *why*, numbered *how* steps, example ids ("… and N more").
-  - A **Go to <where>** button that opens the page to fix it: Assessment → Regimes table (identifier format, regime without zone), Assessment → Sampling points (sampling points not linked to a regime), Documents (missing classification document), Settings (country/timezone not set), Stations (no EoI code), Authorities (no e-mail), Dataflow (compliance not calculated), Sampling Points (no location history), Spatial Representativeness (SRSId not in the mandatory format or naming no existing sampling point or zone), Assessment → Compliance, Edit table (SRSId naming no spatial representativeness area).
+  - A **Go to <where>** button that opens the page to fix it: Assessment → Regimes table (identifier format, regime without zone), Assessment → Sampling points (sampling points not linked to a regime), Documents (missing classification document), Settings (country/timezone not set), Stations (no EoI code), Authorities (no e-mail), Dataflow (compliance not calculated), Sampling Points (no location history), Spatial Representativeness (SRSId not in the mandatory format or naming no existing sampling point or zone), Assessment → Compliance table (SRSId naming no spatial representativeness area).
   - For badly formatted regime identifiers (not `ARE_…`), the button **Rebuild N identifier(s) now** calls `/api/management/assessmentregimes/repair-id` for each example. It reports how many were rebuilt and which failed because data is missing.
 - **Data written/read:** read-only `GET /api/management/upgrade/tasks` over `assessment_regimes`, `documents`, `settings`, `stations`, `authorities`, `sampling_points`, `assessment_data`, SPL and compliance tables. The repair action updates `assessment_regimes` ids.
 - **Notes/gotchas:**

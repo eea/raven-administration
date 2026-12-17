@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref } from "vue";
+import { onMounted, ref, inject } from "vue";
 import { useRoute } from "vue-router";
 import Manager from "../../../components/n-manager/Manager.vue";
 import GenerateRegimes from "./GenerateRegimes.vue";
@@ -19,6 +19,9 @@ import IconLinks from "~icons/material-symbols/link";
 // embedded: shown inside Management -> Assessment, which has the generator
 // itself -- so no wand here, and edits are reported up so its summaries follow.
 const props = defineProps({ embedded: { type: Boolean, default: false } });
+// Inside Assessment: the toolbar's full-page icon opens this table on its own page.
+const openFullPage = inject("assessmentFullPage", null);
+const fullPage = props.embedded && openFullPage ? () => openFullPage("AssessmentRegimes", 1) : null;
 const emit = defineEmits(["changed"]);
 
 const options = ref({});
@@ -50,7 +53,7 @@ onMounted(async () => {
 
   <linked-methods :show="!!linksRegime" :regime="linksRegime" @close="linksRegime = null; emit('changed')" />
 
-  <Manager :key="dataVersion" name="Assessment regime zones" :options="options" :service="Service"
+  <Manager :full-page="fullPage" :key="dataVersion" name="Assessment regime zones" :options="options" :service="Service"
            :show-download-button="false" :embedded="embedded"
            @context-menu-action="onContextMenuAction" @changed="emit('changed')">
     <template v-if="!embedded" #toolbar>

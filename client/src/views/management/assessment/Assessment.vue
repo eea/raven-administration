@@ -1,6 +1,6 @@
 <script setup>
 import { yesNoNaLabel } from "../../../helpers/yesNoNa.js";
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, provide, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import CommonLayout from "../../../components/CommonLayout.vue";
 import Confirm from "../../../components/Confirm.vue";
@@ -15,7 +15,6 @@ import RegimesService from "../assessmentregimes/service";
 import LinksService from "../assessmentdata/service";
 import ComplianceService from "../complianceassessmentmethod/service";
 import IconLinks from "~icons/material-symbols/link";
-import IconOpen from "~icons/material-symbols/open-in-new";
 import IconTable from "~icons/tabler/table";
 import AssessmentRegimes from "../assessmentregimes/AssessmentRegimes.vue";
 import AssessmentData from "../assessmentdata/AssessmentData.vue";
@@ -58,6 +57,8 @@ const goTo = (n, v) => {
 // The raw tables as pages of their own; they show a way back here (Manager, ?from=setup).
 const FULL_PAGES = { 1: "AssessmentRegimes", 2: "AssessmentData", 3: "ComplianceAssessmentMethod" };
 const openFullPage = (n) => router.push({ name: FULL_PAGES[n], query: { year: year.value, step: n, from: "setup" } });
+// The embedded tables show it as an icon in their own toolbar, next to Columns.
+provide("assessmentFullPage", (_name, n) => openFullPage(n));
 
 // -- Step 1 ---------------------------------------------------------------------
 const regimeLookups = ref({});
@@ -517,9 +518,8 @@ onMounted(async () => {
         </button>
         <button v-if="view[n] !== 'table'" class="button" :title="n === 3 ? 'Enter pollution levels, MQI and uncertainty; retract rows' : 'Every year\'s rows: edit, delete, import, ids'"
                 @click="showView(n, 'table')">
-          <icon-table class="text-base text-nord3" /> {{ n === 3 ? "Edit table" : "Table" }}
+          <icon-table class="text-base text-nord3" /> Table
         </button>
-        <button v-else class="button" @click="openFullPage(n)">Open as full page <icon-open class="text-sm" /></button>
       </div>
     </template>
 
@@ -602,7 +602,7 @@ onMounted(async () => {
           Compliance per regime and method for {{ year }}. Calculate again after changing regimes or links.
           <template #more>
             Rows are derived from the regimes, their linked methods and the measured data. Values entered in
-            <em>Edit table</em> (pollution level, MQI, uncertainty, retraction) are kept when recalculating.
+            <em>Table</em> (pollution level, MQI, uncertainty, retraction) are kept when recalculating.
           </template>
         </help-text>
 

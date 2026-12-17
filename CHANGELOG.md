@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- **Assessment tables: full-page icon, one "Table" label.** The embedded tables on
+  Management → Assessment have an icon-only *Open as full page* button next to Columns,
+  replacing the text button in the step header; step 3's *Edit table* is now *Table*
+  like steps 1 and 2.
+- **Finish the upgrade: unlinked sampling points counted for the latest year only.**
+  The check counts sampling points marked Report to EEA, with data in the latest year
+  with data, measuring a pollutant some regime covers, and with no link valid that year.
+  It used to count every point without any link (meteo, series that ended years ago,
+  monitoring-only pollutants): 163 on Malta, none a gap.
 - **Observation import takes DataCapture (issue #18).** An optional `data_capture`
   column (percent, 0-100) in the observation CSV, manual or API, is stored and exported
   as AQR3 OMR_10 DataCapture, as series with a variable timestep such as bulk filters

@@ -234,39 +234,58 @@ def _check_authorities_without_email(cursor) -> Optional[Task]:
                                  "where email is null or email = '' order by id"))
 
 
+# Sampling points the submission should assess but does not: reported to the EEA, with
+# data in the latest year any reported point has data for, measuring a pollutant some
+# regime covers, and with no link valid in that year. Not every point without a link:
+# that also counted meteo, series that ended years ago and pollutants no regime covers
+# (monitoring-only VOCs, PAH species, PM2.5 ions), 163 on Malta, none of them a 2025 gap.
+_UNLINKED_SQL = """
+    with yr as (
+        select max(extract(year from data_to_time - interval '1 microsecond'))::int as y
+          from sampling_points where report_to_eea and data_to_time is not null
+    ), win as (
+        select y, make_timestamp(y, 1, 1, 0, 0, 0) as y0,
+                  make_timestamp(y + 1, 1, 1, 0, 0, 0) as y1 from yr where y is not null
+    )
+    select sp.id, win.y from sampling_points sp, win
+     where sp.report_to_eea
+       and sp.pollutant_id is not null
+       and sp.data_from_time < win.y1 and sp.data_to_time > win.y0
+       and exists (select 1 from assessment_regimes ar where ar.pollutant_id = sp.pollutant_id)
+       and not exists (select 1 from assessmentdata ad
+                        where ad.sampling_point_id = sp.id
+                          and ad.assessment_regime_id is not null
+                          and (ad.from_time is null or ad.from_time < win.y1)
+                          and (ad.to_time is null or ad.to_time >= win.y0))
+     order by sp.id
+"""
+
+
 def _check_sampling_points_without_regime(cursor) -> Optional[Task]:
     """Not a conformance error — a thin submission. These series are measured and
     reported, but nothing says what they are assessed against."""
-    n = _scalar(cursor, """
-        select count(*) from sampling_points sp
-         where sp.pollutant_id is not null
-           and not exists (select 1 from assessmentdata ad
-                            where ad.sampling_point_id = sp.id
-                              and ad.assessment_regime_id is not null)
-    """)
-    if not n:
+    cursor.execute(_UNLINKED_SQL)
+    rows = cursor.fetchall()
+    if not rows:
         return None
+    year = rows[0]['y']
+    ids = [r['id'] for r in rows]
     return Task(
         id='sampling-points-no-regime',
-        title=f'{n} sampling point(s) are not linked to any assessment regime',
+        title=f'{len(ids)} reported sampling point(s) with {year} data are not linked to an '
+              f'assessment regime',
         why='Compliance (CAM) is derived by matching a sampling point to a regime for its '
-            'pollutant. These series are exported as measurements, but say nothing about '
-            'whether a limit value was met — so the submission reports the air without '
-            'assessing it.',
+            'pollutant. These series are reported to the EEA and have data in '
+            f'{year}, and a regime exists for their pollutant, but no link to one is valid '
+            f'in {year} — so the submission reports the air without assessing it. Points '
+            'not marked Report to EEA, without data that year, or measuring a pollutant '
+            'no regime covers are not counted.',
         where='Assessment → Sampling points',
-        how=['Open Management → Assessment, step 2 (Sampling points).',
+        how=[f'Open Management → Assessment, choose {year}, and go to step 2 (Sampling points).',
              'Use "Link missing" to link the sampling points that measure each regime\'s '
              'pollutant.',
              'Then recalculate on step 3 (Compliance), or on the Dataflow page.'],
-        severity=RECOMMENDED, count=n,
-        examples=_column(cursor, """
-            select sp.id from sampling_points sp
-             where sp.pollutant_id is not null
-               and not exists (select 1 from assessmentdata ad
-                                where ad.sampling_point_id = sp.id
-                                  and ad.assessment_regime_id is not null)
-             order by sp.id
-        """))
+        severity=RECOMMENDED, count=len(ids), examples=ids[:5])
 
 
 def _check_sampling_point_locations(cursor) -> Optional[Task]:
@@ -360,7 +379,7 @@ def _check_cam_srs_dangling(cursor) -> Optional[Task]:
             'table, and Reportnet 3 checks the link. These SRSIds have no area, usually '
             'because the area was renamed or deleted after the CAM row was filled in.',
         where='Assessment → Compliance',
-        how=['Open Management → Assessment, step 3 (Compliance), choose Edit table and '
+        how=['Open Management → Assessment, step 3 (Compliance), choose Table and '
              'filter on the SRSIds below.',
              'Choose the area\'s current SRSId, or clear the field if the row has no area.',
              'Or create the missing area on Spatial Representativeness.'],

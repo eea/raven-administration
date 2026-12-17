@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import IconBack from "~icons/material-symbols/arrow-back";
+import IconFullPage from "~icons/tabler/maximize";
 import Eventy from "../../helpers/eventy";
 import Crud from "./Crud.vue";
 import GridDataTable from "./GridDataTable.vue";
@@ -52,6 +53,11 @@ const props = defineProps({
   embedded: {
     type: Boolean,
     default: false
+  },
+  // Embedded only: opens this table as a page of its own. An icon next to Columns.
+  fullPage: {
+    type: Function,
+    default: null
   },
   // Open the create form on arrival, filled with these values (a deep link's prefill).
   // Passed to the crud component as its duplicate source.
@@ -270,6 +276,9 @@ const { toggleableProps, hiddenCols, toggleCol } = useColumnVisibility(cmp_prope
     <tool-bar :title="name" v-model:q="q" :show-add="showAddButton" :show-download="showDownloadButton" :show-upload="showUpload" @add-click="showAdd = true" @download-click="onDownload" @upload-click="onUpload">
       <button v-if="backToSetup" class="button order-first flex items-center gap-1 mr-2" title="Back to Assessment" @click="goBackToSetup">
         <icon-back class="text-base" /> Assessment
+      </button>
+      <button v-if="embedded && fullPage" class="tb-btn" title="Open as full page" aria-label="Open as full page" @click="fullPage()">
+        <icon-full-page class="text-[1.05rem] text-nord3" />
       </button>
       <column-picker :properties="toggleableProps" :hidden="hiddenCols" @toggle="toggleCol" />
       <!-- Page-specific toolbar controls: a year selector, a bulk action. -->
