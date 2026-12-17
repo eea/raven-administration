@@ -230,15 +230,18 @@ class Importing:
                     observationverification_id = s.observationverification_id,
                     observationvalidity_id = s.observationvalidity_id,
                     import_value = s.import_value,
-                    scaled_value = s.scaled_value
+                    scaled_value = s.scaled_value,
+                    -- Only a given data capture replaces the stored one: a file without
+                    -- the column, gap filling and edge rows must not wipe it.
+                    data_capture = COALESCE(s.data_capture, t.data_capture)
                 FROM source s
                 WHERE t.sampling_point_id = s.sampling_point_id
                 AND t.from_time = s.from_time
                 AND t.to_time = s.to_time
                 RETURNING t.sampling_point_id, t.from_time, t.to_time
             ), inserts AS (
-            INSERT INTO observations (sampling_point_id, from_time, to_time, value, observationverification_id, observationvalidity_id, import_value, scaled_value)
-            SELECT s.sampling_point_id, s.from_time, s.to_time, s.value, s.observationverification_id, s.observationvalidity_id, s.import_value, s.scaled_value
+            INSERT INTO observations (sampling_point_id, from_time, to_time, value, observationverification_id, observationvalidity_id, import_value, scaled_value, data_capture)
+            SELECT s.sampling_point_id, s.from_time, s.to_time, s.value, s.observationverification_id, s.observationvalidity_id, s.import_value, s.scaled_value, s.data_capture
             FROM source s
             WHERE NOT EXISTS (
                 SELECT 1
@@ -257,8 +260,8 @@ class Importing:
         """
 
         d = Importing.__data2io__(df_values)
-        cols = ('sampling_point_id', 'from_time', 'to_time', 'value', 'observationverification_id', 'observationvalidity_id', 'import_value', 'scaled_value')
-        cursor.execute('CREATE TEMP TABLE source(sampling_point_id varchar(100), from_time timestamp, to_time timestamp, value numeric(255,5), observationverification_id integer, observationvalidity_id integer, import_value numeric(255,5), scaled_value numeric(255,5)) ON COMMIT DROP;')
+        cols = ('sampling_point_id', 'from_time', 'to_time', 'value', 'observationverification_id', 'observationvalidity_id', 'import_value', 'scaled_value', 'data_capture')
+        cursor.execute('CREATE TEMP TABLE source(sampling_point_id varchar(100), from_time timestamp, to_time timestamp, value numeric(255,5), observationverification_id integer, observationvalidity_id integer, import_value numeric(255,5), scaled_value numeric(255,5), data_capture numeric(5,2)) ON COMMIT DROP;')
         cursor.copy_from(d, 'source', columns=cols, null='None')
         cursor.execute(sql)
         row = cursor.fetchone()
@@ -279,6 +282,9 @@ class Importing:
         data = df_values.to_dict("records")
         si = io.StringIO()
         for row in data:
-            si.write(f"{row['sampling_point_id']}\t{row['from_time'].isoformat()}\t{row['to_time'].isoformat()}\t{row['value']}\t{row['observationverification_id']}\t{row['observationvalidity_id']}\t{row['import_value']}\t{row['scaled_value']}\n")
+            # Absent (a file without the column) or NaN (a filled or calculated row): NULL.
+            dc = row.get('data_capture')
+            dc = None if dc is None or pd.isna(dc) else dc
+            si.write(f"{row['sampling_point_id']}\t{row['from_time'].isoformat()}\t{row['to_time'].isoformat()}\t{row['value']}\t{row['observationverification_id']}\t{row['observationvalidity_id']}\t{row['import_value']}\t{row['scaled_value']}\t{dc}\n")
         si.seek(0)
         return si

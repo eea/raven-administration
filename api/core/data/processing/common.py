@@ -44,8 +44,31 @@ class Common:
         df_values["value"] = df_values["value"].astype(float)
         df_values["observationverification_id"] = df_values["observationverification_id"].astype(int)
         df_values["observationvalidity_id"] = df_values["observationvalidity_id"].astype(int)
-        
+        Common.validate_data_capture(df_values)
+
         printcol(f"- Validating datatypes took {time.perf_counter() - bench} seconds")
+
+    @staticmethod
+    def validate_data_capture(df_values: DataFrame):
+        """AQR3 OMR_10 DataCapture, optional: the share of valid measurement time in the
+        value's own period, in percent (issue #18). Needed for series with a variable
+        timestep, such as bulk filters. An empty cell, or a file without the column,
+        leaves what is stored alone (see Importing.upsert)."""
+        for alias in ("DataCapture", "datacapture", "data_capture_percent"):
+            if alias in df_values.columns and "data_capture" not in df_values.columns:
+                df_values.rename(columns={alias: "data_capture"}, inplace=True)
+        if "data_capture" not in df_values.columns:
+            df_values["data_capture"] = float("nan")
+            return
+        raw = df_values["data_capture"]
+        dc = pd.to_numeric(raw, errors="coerce")
+        given = raw.notna() & (raw.astype(str).str.strip() != "")
+        bad = given & (dc.isna() | (dc < 0) | (dc > 100))
+        if bad.any():
+            i = bad[bad].index[0]
+            raise ValueError(f"data_capture must be a percentage between 0 and 100; "
+                             f"row {i + 2} has '{raw[i]}'")
+        df_values["data_capture"] = dc.round(2)
 
     @staticmethod
     def add_timeserie_info(cursor: any, df_values: pd.DataFrame):

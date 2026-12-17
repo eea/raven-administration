@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- **Observation import takes DataCapture (issue #18).** An optional `data_capture`
+  column (percent, 0-100) in the observation CSV, manual or API, is stored and exported
+  as AQR3 OMR_10 DataCapture, as series with a variable timestep such as bulk filters
+  need. An empty cell or a file without the column keeps the stored value.
 - **Zones: a 3035 geometry is transformed once (issue #17).** The zone editor kept its
   *Source EPSG* choice between openings, while a stored zone is always EPSG:4326, so
   opening a zone uploaded in 3035 and saving it again transformed it a second time. The

@@ -115,7 +115,14 @@ Separate endpoint, not part of the versioned management round-trip.
 POST /api/imports/observations
 # CSV headers
 sampling_point_id,from_time,to_time,value,observationverification_id,observationvalidity_id
+# optional
+data_capture
 ```
+
+`data_capture` is AQR3 OMR_10 DataCapture: the share of valid measurement time in the
+value's period, in percent (0-100). Series with a variable timestep, such as bulk filters,
+need it. An empty cell, or a file without the column, keeps what is stored. A value
+outside 0-100 rejects the import.
 
 Values that already exist are updated. Verified data (`observationverification_id = 1`)
 is never overwritten: if any verified value exists for an imported sampling point (or a

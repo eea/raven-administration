@@ -99,6 +99,14 @@ const onUpload = async () => {
                 >
               </td>
             </tr>
+            <tr>
+              <td class="font-bold align-top">data_capture</td>
+              <td class="pl-4">
+                Optional. The share of valid measurement time in the value's period, in percent (0-100),
+                reported as AQR3 DataCapture. Needed for series with a variable timestep, such as bulk filters.
+                An empty cell, or no such column, keeps what is stored.
+              </td>
+            </tr>
           </tbody>
         </table>
       </details>

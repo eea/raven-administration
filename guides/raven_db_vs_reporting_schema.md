@@ -266,7 +266,7 @@ gets one row covering its whole life.
 | Unit | `sampling_points.unit_id` → `eea_concentrations.notation` | notation via INNER JOIN | The unit is set per sampling point, not per observation. A NULL unit excludes the series. |
 | Validity | `observations.observationvalidity_id` | **integer id, not joined** | -99, -1, 1, 2, 3, 4. Default -1. |
 | Verification | `observations.observationverification_id` | **integer id, not joined** | 1 verified, 2 preliminary, 3 not verified. Default 3. |
-| DataCapture | `observations.data_capture` | percent | Filled only by external importers that write directly to the database, or backfilled from `meta->>'instrument_validity'`. The API import does not set it. |
+| DataCapture | `observations.data_capture` | percent | From the optional `data_capture` column of the observation import (CSV and API), from external importers that write directly to the database, or backfilled from `meta->>'instrument_validity'`. |
 | TimeResolution | `sampling_points.time_resolution_id` → `eea_times.notation` | notation via INNER JOIN | Set per sampling point. A NULL time resolution excludes the series. |
 | ResultTime | `COALESCE(observations.data_changed_at, observations.touched)` | converted to the reporting time zone, then DATETIME | When the reported data (value, scaled value or validity) last changed, set by a database trigger (since 4.502.41). Rows not changed since the upgrade to 4.502.41 have no `data_changed_at` and fall back to `touched`, the last write time. Both are `now()` in the database's time zone, while every other time is stored in the reporting zone, so the export converts them to the reporting zone. |
 
