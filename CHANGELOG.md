@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- **Generate regimes says why a combination cannot be generated.** An EEA objective
+  that names a vocabulary term Raven lacks (O3 LTO-H names reporting metric
+  `daysAbove4`) used to be listed and then skipped with only "skipped 3". The generator
+  now shows such rows greyed with a **Problem** column, leaves them out of Generate, and
+  a run that skips anything says which and why. An NA classification (the only value
+  for objectives without an assessment threshold) is no longer shown green.
 - **Assessment tables: full-page icon, one "Table" label.** The embedded tables on
   Management → Assessment have an icon-only *Open as full page* button next to Columns,
   replacing the text button in the step header; step 3's *Edit table* is now *Table*

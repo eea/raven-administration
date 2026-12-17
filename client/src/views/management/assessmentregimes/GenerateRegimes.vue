@@ -53,17 +53,20 @@ const classificationColumn = {
   headerName: "Classification",
   minWidth: 130,
   flex: 1,
-  editable: (params) => (params.data?.allowed_thresholds ?? []).length > 0,
+  editable: (params) => !params.data?.blocked_reason && (params.data?.allowed_thresholds ?? []).length > 0,
   singleClickEdit: true,
   cellEditor: "agSelectCellEditor",
   cellEditorParams: (params) => ({ values: ["", ...(params.data?.allowed_thresholds ?? [])] }),
   tooltipValueGetter: (params) => params.data?.proposal_basis || null,
-  cellClass: (params) => (params.value && params.value === params.data?.proposed_threshold_exceedance
+  // Green marks a classification Raven worked out from the measurements. NA is not one:
+  // it is the only value an objective without an assessment threshold (alert,
+  // information, LTO, critical level) allows, so it is shown plain.
+  cellClass: (params) => (params.value && params.value !== "NA" && params.value === params.data?.proposed_threshold_exceedance
     ? "text-nord14" : params.value ? "" : "text-nord3"),
   valueFormatter: (params) => params.value || "—"
 };
 
-const columns = [
+const baseColumns = [
   { field: "zone_national_code", headerName: "Zone Code", sortable: true, filter: true, minWidth: 110, flex: 1 },
   { field: "zone_name", headerName: "Zone", sortable: true, filter: true, minWidth: 150, flex: 1.5 },
   { field: "pollutant", headerName: "Pollutant", sortable: true, filter: true, minWidth: 110, flex: 1 },
@@ -75,10 +78,20 @@ const columns = [
   classificationColumn
 ];
 
+// Shown only when some combination cannot be generated, with the reason.
+const problemColumn = {
+  field: "blocked_short", headerName: "Problem", minWidth: 200, flex: 1.5, cellClass: "text-nord11",
+  tooltipValueGetter: (params) => params.data?.blocked_reason || null
+};
+const columns = computed(() => (blocked.value > 0 ? [...baseColumns, problemColumn] : baseColumns));
+const getRowStyle = (params) => (params.data?.blocked_reason ? { color: "var(--color-nord3, #4c566a)", fontStyle: "italic" } : null);
+
 const getRowId = (params) => `${params.data.zone_id}|${params.data.environmental_objective_id}`;
 const onGridReady = (api) => (gridApi.value = api);
 
-const canGenerate = computed(() => !saving.value && rows.value.length > 0);
+const generatable = computed(() => rows.value.filter((r) => !r.blocked_reason));
+const blocked = computed(() => rows.value.length - generatable.value.length);
+const canGenerate = computed(() => !saving.value && generatable.value.length > 0);
 const proposed = computed(() => rows.value.filter((r) => r.proposed_threshold_exceedance).length);
 
 const reset = () => {
@@ -115,8 +128,13 @@ const load = async () => {
 
 const onGenerate = async () => {
   gridApi.value?.stopEditing();
-  const selected = gridApi.value?.getSelectedRows() ?? [];
-  const combinations = (selected.length > 0 ? selected : rows.value).map((r) => ({
+  const selected = (gridApi.value?.getSelectedRows() ?? []).filter((r) => !r.blocked_reason);
+  const picked = gridApi.value?.getSelectedRows()?.length ? selected : generatable.value;
+  if (picked.length === 0) {
+    Eventy.showHideMessage("The selected combinations cannot be generated: see the Problem column.", "warning", 6000);
+    return;
+  }
+  const combinations = picked.map((r) => ({
     zone_id: r.zone_id,
     environmental_objective_id: r.environmental_objective_id,
     assessment_threshold_exceedance_id: r.chosen_threshold || null
@@ -132,7 +150,10 @@ const onGenerate = async () => {
       classification_document_id: document.value || null
     });
     Eventy.hideMessage();
-    Eventy.showHideMessage(result.msg, "success", 5000);
+    const created = result.created?.length ?? 0;
+    const why = (result.skipped_reasons ?? []).slice(0, 3).join(" | ");
+    if (!result.skipped) Eventy.showHideMessage(result.msg, "success", 5000);
+    else Eventy.showHideMessage(`${result.msg}. ${why}`, created ? "warning" : "error", 15000);
     generated.value += result.created?.length ?? 0;
     emit("generated");
     await load();
@@ -208,6 +229,7 @@ const next = () => {
     <div v-if="loaded && rows.length > 0" class="text-xs text-nord3 mb-1 shrink-0">
       {{ rows.length }} combination(s) without a regime for {{ year }};
       a classification is proposed for {{ proposed }}.
+      <span v-if="blocked" class="text-nord11">{{ blocked }} cannot be generated: see Problem.</span>
     </div>
     <div v-else-if="loaded" class="text-xs text-nord3 mb-1 shrink-0">
       Nothing missing for {{ year }}.
@@ -218,7 +240,7 @@ const next = () => {
 
     <div class="flex-1 min-h-0 text-xs">
       <DataTable :data="rows" :columns="columns" :filter="true" :floating-filter="false"
-                 :get-row-id="getRowId" selection-mode="multiRow" :enable-click-selection="false"
+                 :get-row-id="getRowId" :get-row-style="getRowStyle" selection-mode="multiRow" :enable-click-selection="false"
                  @grid-ready="onGridReady" />
     </div>
 

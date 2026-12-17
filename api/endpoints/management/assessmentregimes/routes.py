@@ -384,6 +384,10 @@ _CANDIDATE_SQL = """
                pt.notation                             AS protection_target,
                rm.id                                   AS reporting_metric_id,
                rm.notation                             AS reporting_metric,
+               -- What the objective names, for when the vocabulary lacks the term.
+               eo.objective_type                       AS objective_type_ref,
+               eo.protection_target                    AS protection_target_uri,
+               eo.reporting_metric                     AS reporting_metric_uri,
                eo.assessment_threshold                 AS allowed_thresholds,
                -- Reporting sampling points measuring the pollutant inside the zone,
                -- located by their station's coordinates, active during the year.
@@ -447,6 +451,44 @@ _CANDIDATE_SQL = """
 """.replace('{in_zone}', at.IN_ZONE)
 
 
+def _term(ref):
+    """The last part of a vocabulary URI (or the value itself)."""
+    return str(ref or '').rstrip('/').rsplit('/', 1)[-1] or '(none)'
+
+
+def _missing_terms(row):
+    return [(label, _term(ref)) for label, have, ref in (
+        ('objective type', row.get('objective_type_id'), row.get('objective_type_ref')),
+        ('protection target', row.get('protection_target_id'), row.get('protection_target_uri')),
+        ('reporting metric', row.get('reporting_metric_id'), row.get('reporting_metric_uri')),
+    ) if not have]
+
+
+def _blocked_short(row):
+    """One line for the generator's Problem column, or None."""
+    missing = _missing_terms(row)
+    return ('Not in vocabulary: ' + ', '.join(f'{label} {term}' for label, term in missing)
+            if missing else None)
+
+
+def _blocked_reason(row):
+    """Why a candidate cannot become a regime, or None.
+
+    ARZ_02 is built from pollutant, objective type, protection target and reporting
+    metric. An EEA objective that names a term Raven's vocabulary does not have (O3
+    LTO-H names reporting metric daysAbove4, missing where the vocabularies were
+    loaded before EEA added it) leaves that part empty, and generating it used to skip
+    the row with nothing but a count.
+    """
+    missing = _missing_terms(row)
+    if not missing:
+        return None
+    names = ', '.join(f"{label} '{term}'" for label, term in missing)
+    return (f"The EEA objective names {names}, which is not in Raven's EEA vocabularies, "
+            f"so no AssessmentRegimeId can be built. Raven needs an update of its EEA "
+            f"vocabularies (sql/vocabularies.py) before this regime can be generated.")
+
+
 def _with_proposals(cursor, rows, year):
     """Add each candidate's proposed AssessmentThresholdExceedance and its basis.
 
@@ -486,6 +528,9 @@ def assessmentregimes_candidates():
         rows = cursor.fetchall()
         if request.args.get('classify', '1') != '0':
             rows = _with_proposals(cursor, rows, year)
+        for row in rows:
+            row['blocked_reason'] = _blocked_reason(row)
+            row['blocked_short'] = _blocked_short(row)
         return jsonify(rows)
 
 
@@ -524,7 +569,7 @@ def assessmentregimes_generate():
     def key(row):
         return str(row['zone_id']), row['environmental_objective_id']
 
-    created, skipped, refused = [], 0, []
+    created, skipped, refused, reasons = [], 0, [], []
     with CursorFromPool() as cursor:
         # 'all': whatever the dialog listed, any existing combination may be generated.
         cursor.execute(_CANDIDATE_SQL, {'year': year, 'scope': 'all'})
@@ -555,6 +600,14 @@ def assessmentregimes_generate():
 
         for row in candidates:
             value = row['threshold_value']
+            name = (f'{row["zone_national_code"]} {row["pollutant"]} '
+                    f'{row["objective_type"] or _term(row.get("objective_type_ref"))} '
+                    f'{row["protection_target"] or _term(row.get("protection_target_uri"))}')
+            blocked = _blocked_reason(row)
+            if blocked:
+                skipped += 1
+                reasons.append(f'{name}: {blocked}')
+                continue
             try:
                 model = AssessmentRegimeModel(
                     id=None,
@@ -568,11 +621,11 @@ def assessmentregimes_generate():
                     classification_document_id=document,
                 )
                 model = model.model_copy(update={'id': _derive_id(cursor, model)})
-            except (BadRequest, ValidationError):
-                # An objective missing a pollutant or a vocabulary term cannot yield a
-                # conformant ARZ_02. Skipping keeps the rest of the batch, and the
-                # count says how many were left out.
+            except (BadRequest, ValidationError) as e:
+                # An objective that cannot yield a conformant ARZ_02. Skipping keeps the
+                # rest of the batch; the reason goes back with the count.
                 skipped += 1
+                reasons.append(f'{name}: {getattr(e, "description", None) or e}')
                 continue
 
             columns = ', '.join(('id',) + COLUMNS)
@@ -584,7 +637,8 @@ def assessmentregimes_generate():
                 created.append(model.id)
             else:
                 skipped += 1
+                reasons.append(f'{name}: {model.id} already exists')
 
     return jsonify({'msg': f'Created {len(created)} assessment regimes'
                            + (f', skipped {skipped}' if skipped else ''),
-                    'created': created, 'skipped': skipped})
+                    'created': created, 'skipped': skipped, 'skipped_reasons': reasons})
