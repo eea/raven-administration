@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- **Zones: a 3035 geometry is transformed once (issue #17).** The zone editor kept its
+  *Source EPSG* choice between openings, while a stored zone is always EPSG:4326, so
+  opening a zone uploaded in 3035 and saving it again transformed it a second time. The
+  choice now applies only to the file being uploaded and resets each time; a `crs` in
+  the GeoJSON file sets it; the preview shows the geometry as stored (transformed by
+  the API); and the API refuses coordinates that do not fit the given EPSG.
 - **Verify: every station with data, working year list.** The station list and its
   years now come from the data range rather than the activity period, so stations whose
   sampling points have no activity end are listed with their years (on Malta, Attard

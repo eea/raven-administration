@@ -5,6 +5,7 @@ import { LMap, LGeoJson } from "@vue-leaflet/vue-leaflet";
 import { addBasemap } from "../../../helpers/basemap";
 import "leaflet/dist/leaflet.css";
 import Eventy from "../../../helpers/eventy";
+import Service from "./service";
 
 const props = defineProps({
   show: Boolean,
@@ -22,7 +23,11 @@ const obj = ref({});
 const mapRef = ref(null);
 const geoJsonRef = ref(null);
 const fileInput = ref(null);
+// The EPSG of the file being uploaded, not of the zone: a stored geometry is always
+// EPSG:4326. Issue #17: this used to survive between openings, so re-saving a zone
+// first uploaded in 3035 transformed its (by then 4326) geometry a second time.
 const sourceEpsg = ref(4326);
+const rawUpload = ref(null); // the uploaded geometry, in sourceEpsg
 
 const geoJsonData = computed(() => {
   if (obj.value.geojson) {
@@ -51,6 +56,9 @@ watch(
     } else {
       obj.value = Object.assign({}, props.selectedValue);
     }
+
+    sourceEpsg.value = 4326;
+    rawUpload.value = null;
 
     if (props.show) {
       // Wait for popup and map to be rendered
@@ -113,12 +121,41 @@ const handleFileUpload = async (event) => {
         return;
       }
       
-      obj.value.geojson = JSON.stringify(geometry);
+      // A GeoJSON file may name its CRS ("EPSG:3035", "urn:ogc:def:crs:EPSG::3035",
+      // or CRS84 for longitude/latitude); use it rather than trusting the dropdown.
+      const crs = String(json.crs?.properties?.name || "");
+      const m = crs.match(/EPSG:+(\d+)$/i);
+      if (m && [4326, 4258, 3035].includes(Number(m[1]))) sourceEpsg.value = Number(m[1]);
+      else if (/CRS84$/i.test(crs)) sourceEpsg.value = 4326;
+
+      rawUpload.value = JSON.stringify(geometry);
+      await applyUpload();
     } catch (error) {
       Eventy.showHideMessage("Error reading GeoJSON file: " + error.message, "error", 6000);
+    } finally {
+      event.target.value = ""; // picking the same file again still fires change
     }
   }
 };
+
+// The form holds the geometry as it will be stored: EPSG:4326. An upload in another
+// CRS is transformed by the API (which also refuses coordinates that do not fit the
+// chosen EPSG), so the preview shows what is saved and the save never transforms.
+const applyUpload = async () => {
+  if (!rawUpload.value) return;
+  if (sourceEpsg.value === 4326) {
+    obj.value.geojson = rawUpload.value;
+    return;
+  }
+  try {
+    const r = await Service.preview({ geojson: rawUpload.value, source_epsg: sourceEpsg.value });
+    obj.value.geojson = r.geojson;
+  } catch (e) {
+    obj.value.geojson = null;
+  }
+};
+
+watch(sourceEpsg, () => applyUpload());
 
 const triggerFileInput = () => {
   fileInput.value.click();
@@ -126,7 +163,7 @@ const triggerFileInput = () => {
 
 const handleSave = () => {
   const data = Object.assign({}, obj.value);
-  data.source_epsg = sourceEpsg.value;
+  data.source_epsg = 4326; // already transformed by applyUpload
   emit("save", data);
 };
 
@@ -165,7 +202,7 @@ const handleClose = () => {
           <div class="font-bold">Geometry (GeoJSON):</div>
           <div class="flex gap-2 items-center mb-2">
             <div class="flex flex-col gap-1">
-              <label class="text-sm">Source EPSG Code:</label>
+              <label class="text-sm">EPSG of the file to upload:</label>
               <select v-model="sourceEpsg" class="select">
                 <option :value="4326">EPSG:4326 (WGS84)</option>
                 <option :value="4258">EPSG:4258 (ETRS89)</option>
