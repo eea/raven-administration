@@ -191,9 +191,9 @@ const next = () => {
       Zone and objective combinations with <strong>no regime</strong> for {{ year }}. Select rows to generate
       only those, or generate them all.
       <template #more>
-        The AssessmentRegimeId is derived server-side. The classification is proposed from the five previous
-        years measured inside the zone against the directive's assessment thresholds: hover it for the
-        reasoning, click it to change it.
+        Raven suggests each classification by comparing the zone's measurements from the previous five years
+        with the directive's assessment threshold. Hover over a classification to see why, or click it to choose another.
+        NA means the objective has no assessment threshold.
       </template>
     </help-text>
 
@@ -240,7 +240,7 @@ const next = () => {
 
     <div class="flex-1 min-h-0 text-xs">
       <DataTable :data="rows" :columns="columns" :filter="true" :floating-filter="false"
-                 :get-row-id="getRowId" :get-row-style="getRowStyle" selection-mode="multiRow" :enable-click-selection="false"
+                 :get-row-id="getRowId" :get-row-style="getRowStyle" tooltip-show-mode="standard" selection-mode="multiRow" :enable-click-selection="false"
                  @grid-ready="onGridReady" />
     </div>
 

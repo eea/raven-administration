@@ -25,6 +25,12 @@ const props = defineProps({
     required: false,
     default: true
   },
+  // "whenTruncated" (default): a tooltip only for text the cell cuts off. "standard":
+  // always, for columns whose tooltip says something the value does not.
+  tooltipShowMode: {
+    type: String,
+    default: "whenTruncated"
+  },
   getRowStyle: {
     type: Function,
     required: false,
@@ -347,7 +353,7 @@ const onFirstDataRendered = (params) => {
 </script>
 
 <template>
-  <ag-grid-vue @selection-changed="onSelectionChanged" :rowSelection="rowSelection" :getRowId="getRowId" :tooltipShowDelay="0" :tooltipHideDelay="10000" :tooltipShowMode="'whenTruncated'" style="width: 100%; height: 100%" :loading="loading" :getRowStyle="getRowStyle" :defaultColDef="defaultColDef" :columnDefs="colDefs" :rowData="data" :theme="myTheme" :suppressClickEdit="false" :suppressRowTransform="true" :suppressColumnVirtualisation="false" :immutableData="false" :suppressCellFlash="true" :enableCellTextSelection="enableCellTextSelection" @grid-ready="onGridReady" @grid-size-changed="onGridSizeChanged" @first-data-rendered="onFirstDataRendered" @cell-context-menu="onClicked" @cell-clicked="onClicked" oncontextmenu="return false;"></ag-grid-vue>
+  <ag-grid-vue @selection-changed="onSelectionChanged" :rowSelection="rowSelection" :getRowId="getRowId" :tooltipShowDelay="0" :tooltipHideDelay="10000" :tooltipShowMode="tooltipShowMode" style="width: 100%; height: 100%" :loading="loading" :getRowStyle="getRowStyle" :defaultColDef="defaultColDef" :columnDefs="colDefs" :rowData="data" :theme="myTheme" :suppressClickEdit="false" :suppressRowTransform="true" :suppressColumnVirtualisation="false" :immutableData="false" :suppressCellFlash="true" :enableCellTextSelection="enableCellTextSelection" @grid-ready="onGridReady" @grid-size-changed="onGridSizeChanged" @first-data-rendered="onFirstDataRendered" @cell-context-menu="onClicked" @cell-clicked="onClicked" oncontextmenu="return false;"></ag-grid-vue>
 
   <!-- Context menu -->
   <CMenu ref="builtinMenuRef" @on-click="({ action }) => handleMenuAction(action)">
