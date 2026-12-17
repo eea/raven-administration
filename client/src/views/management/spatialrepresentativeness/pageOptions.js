@@ -13,12 +13,14 @@ const pageOptions = (lookups) => {
         type: "text",
         label: "SRS Id",
         prop: "srs_id",
-        placeholder: "e.g. SRS_10_aMean_2025_1",
+        placeholder: "e.g. SRS_SPO_DUST0003_0008_100_aMean_2024_1",
         help: "Mandatory format: SRS_<AssessmentMethodId>_<ReportingMetric>_<ReportingYear>_<n> for a sampling point, SRS_<ZoneId>_<PollutantId>_<ReportingMetric>_<ReportingYear>_<n> for a model. Use Generate.",
         required: true,
         default: null,
         enableInEdit: true,
-        showInGrid: true
+        showInGrid: true,
+        // Red when the API says the SRSId is not in the mandatory format.
+        cls_func: (row) => (row.srs_id_format === "Wrong format" ? "text-nord11 font-bold" : "")
       },
       {
         // AQR3 SRS_04: spo_sr | exc_sr.
@@ -103,6 +105,19 @@ const pageOptions = (lookups) => {
         default: null,
         enableInEdit: false,
         showInGrid: true
+      },
+      {
+        // Computed by the API with the editor's own rule. Off by default; switch it on
+        // under Columns and filter on "Wrong format" to list only the ones to fix.
+        type: "gridOnly",
+        label: "Id format",
+        prop: "srs_id_format",
+        required: false,
+        default: null,
+        enableInEdit: false,
+        showInGrid: false,
+        defaultHidden: true,
+        cls_func: (row) => (row.srs_id_format === "Wrong format" ? "text-nord11 font-bold" : "text-nord14")
       }
     ],
     lookups: lookups

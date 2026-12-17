@@ -29,7 +29,9 @@ const ROUTES = {
   "authorities-no-email": "Authorities",
   "compliance-not-calculated": "Dataflow",
   "sampling-points-no-regime": "AssessmentRegimes",
-  "no-sampling-point-locations": "SamplingPoints"
+  "no-sampling-point-locations": "SamplingPoints",
+  "srs-id-format": "SpatialRepresentativeness",
+  "cam-srs-dangling": "ComplianceAssessmentMethod"
 };
 
 const router = useRouter();

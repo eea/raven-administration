@@ -17,17 +17,20 @@ THREE TIERS OF COLUMN.
 
 2. COMPUTED WHERE POSSIBLE, otherwise entered by hand and preserved: IsExceedance,
    DataCoverage, PollutionLevel, PollutionLevelAdjusted, RelativeUncertaintyValue,
-   AssessmentMQI, CorrectionFlag, PreliminaryReason and SRSId. Since 2026-11-23 the
+   AssessmentMQI, CorrectionFlag, PreliminaryReason and SRSId. (CorrectionFlag and SRSId
+   are the other way round: the stored value wins, see the UPSERT.) Since 2026-11-23 the
    evaluation computes the first three for a sampling point that has data for the
    year (`PlansAndProgramsExport._evaluate`). A row whose regime is a monitoring
    objective (no threshold) gets IsExceedance X (not applicable), and a model row CorrectionFlag X
-   (2026-11-26); a model row's other values and a row with no data still arrive as
+   (2026-11-26), as does a sampling point whose processes are all the reference method
+   or have none (2026-12); a model row's other values and a row with no data still arrive as
    NULL, as do the remaining columns, which nothing computes yet. SRSId is
-   different in kind: nothing can ever derive it, because SRS_02 names a spatial area
-   an operator uploads and SRS_06 points from that area at the model which assessed
-   it, not at this row. It used to be set to the sampling point id, which pointed all
-   214 distinct SRSIds in the 2026-09-09 export at an empty SpatialRepresentativeness
-   table.
+   different in kind: it is never invented, because SRS_02 names a spatial area an
+   operator uploads. It used to be set to the sampling point id, which pointed all 214
+   distinct SRSIds in the 2026-09-09 export at an empty SpatialRepresentativeness
+   table. Since 2026-12 the evaluation links an EXISTING area whose mandatory-format
+   SRSId was built from this row's own parts (assessment method or zone+pollutant,
+   reporting metric, reporting year); otherwise it stays NULL.
 
    Each is written as COALESCE(computed, stored): a computed value wins whenever there
    is one, and the typed value survives only while there is none. The day the
@@ -308,15 +311,19 @@ def persist_compliance(cursor, reporting_year, directive=None, pollutants=None, 
                 assessment_mqi             = COALESCE(EXCLUDED.assessment_mqi,
                                                       compliance_assessment_method.assessment_mqi,
                                                       %(assessment_mqi_seed)s),
-                correction_flag            = COALESCE(EXCLUDED.correction_flag,
-                                                      compliance_assessment_method.correction_flag),
+                -- Stored first: Raven only ever derives X here (a model, or a
+                -- reference-method process), and an operator's Y/N is the better word.
+                correction_flag            = COALESCE(compliance_assessment_method.correction_flag,
+                                                      EXCLUDED.correction_flag),
                 preliminary_reason_id      = COALESCE(EXCLUDED.preliminary_reason_id,
                                                       compliance_assessment_method.preliminary_reason_id),
                 -- CAM_16 joined this tier when it stopped being fabricated. Nothing can
                 -- derive it: SRS_02 names an area an operator uploads, and SRS_06 points
                 -- from that area at the model which assessed it, not at this row.
-                srs_id                     = COALESCE(EXCLUDED.srs_id,
-                                                      compliance_assessment_method.srs_id),
+                -- Stored first: the evaluation only links an existing area whose id
+                -- was built from this row's parts, and a typed SRSId is the operator's.
+                srs_id                     = COALESCE(compliance_assessment_method.srs_id,
+                                                      EXCLUDED.srs_id),
                 -- `deletion` and `attainment_index` are absent on purpose. Both are
                 -- the operator's, and both are NOT NULL with a default, which is exactly
                 -- what COALESCE cannot protect: the proposed row carries the default

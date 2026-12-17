@@ -4,7 +4,7 @@ from core.jwt_ext_custom import jwt_required_with_management_claim
 from core.data.csv_import import csv_response, import_rows, read_csv_rows
 from core.database import CursorFromPool
 from core.eea.id_generator import (EEAIDGenerator, IdentifierError, SEP, SRS_INDEX_MAX,
-                                   validate_identifier)
+                                   is_valid_identifier, validate_identifier)
 from core.reporting.aqr3.attachments import AttachmentReferenceError, validate_reference
 from core.reporting.aqr3.grid import GridError, points_to_inspire_grid, validate_resolution
 from .models import SpatialRepresentativenessModel, SrImportModel, DeleteModel
@@ -351,7 +351,12 @@ def get_all():
                      ext.spatial_resolution, ext.geotiff_attachment
             ORDER BY LOWER(sr.srs_id), sr.srs_application DESC
         """)
-        return jsonify(cursor.fetchall())
+        rows = cursor.fetchall()
+    # The same rule the editor enforces and Finish the upgrade reports, so an area that
+    # arrived another way (an older Raven, SQL, a migration) shows up in the grid.
+    for r in rows:
+        r['srs_id_format'] = 'OK' if is_valid_identifier('SRSId', r['srs_id']) else 'Wrong format'
+    return jsonify(rows)
 
 
 # SRS_04 and SRS_05 values, and the suffix a derived SRSApplicationId gets.

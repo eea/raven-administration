@@ -19,6 +19,7 @@ from datetime import datetime
 from core.eea.id_generator import (
     EEAIDGenerator,
     IdentifierError,
+    SEP,
     get_or_validate_country_code,
 )
 from core.data.exceedances import (
@@ -119,6 +120,30 @@ class PlansAndProgramsExport:
         # computes every sampling point of a pollutant at once, so one query serves all
         # the rows of a recalculation that share a statistic.
         self._statistics_cache = {}
+        # Every SRSId on Management -> Spatial Representativeness, read once per run.
+        self._srs_ids = None
+
+    def _existing_srs_id(self, row, method_id, pollutant_id, reportingyear):
+        """The lowest-index existing SRSId built from this row's parts, or None."""
+        metric = row.get('reporting_metric')
+        if not metric or not reportingyear:
+            return None
+        try:
+            if row.get('method_kind') == 'model':
+                subject = EEAIDGenerator.srs_subject_for_model(row.get('zone_id'), pollutant_id)
+            else:
+                subject = method_id
+        except (IdentifierError, ValueError, TypeError):
+            return None
+        if not subject:
+            return None
+        if self._srs_ids is None:
+            self.cursor.execute("SELECT DISTINCT srs_id FROM spatial_representativeness")
+            self._srs_ids = [r['srs_id'] for r in self.cursor.fetchall() if r['srs_id']]
+        stem = SEP.join(['SRS', str(subject), str(metric), str(reportingyear)]) + SEP
+        found = [(int(i[len(stem):]), i) for i in self._srs_ids
+                 if i.startswith(stem) and i[len(stem):].isdigit()]
+        return min(found)[1] if found else None
 
     # Threshold units a sampling point's own concentration unit has to be scaled to.
     # Counts (days, hours, events) are counted by Statistics in its own fixed level.
@@ -499,7 +524,21 @@ class PlansAndProgramsExport:
             -- The point's concentration unit, so its statistic can be compared with a
             -- threshold stated in another one (ng/m³ against µg/m³).
             sp.unit_id::varchar as unit_id,
-            'samplingpoint' as method_kind
+            'samplingpoint' as method_kind,
+
+            -- CAM_14 CorrectionFlag certifies that values from a method EQUIVALENT to
+            -- the reference method were corrected. It cannot apply when every process
+            -- active in the year is the reference method (ref) or has no reference
+            -- method to be equivalent to (noRef), so that is X. Any other or missing
+            -- equivalence, or no process at all, leaves it to the operator.
+            COALESCE((
+                SELECT bool_and(pr.equivalence_demonstrated_id IN ('ref', 'noRef'))
+                FROM processes pr
+                WHERE pr.sampling_point_id = sp.id
+                  AND pr.process_activity_begin <= %(reportingyear_end)s::timestamp
+                  AND (pr.process_activity_end IS NULL
+                       OR pr.process_activity_end >= %(reportingyear_start)s::timestamp)
+            ), false) as correction_not_applicable
 
         FROM sampling_points sp
         JOIN stations st ON sp.station_id = st.id
@@ -598,7 +637,9 @@ class PlansAndProgramsExport:
 
             -- A model has no observations, so nothing is computed for it.
             NULL::varchar as unit_id,
-            'model' as method_kind
+            'model' as method_kind,
+            -- Position-matched with the measurement branch; a model row is X anyway.
+            true as correction_not_applicable
 
         FROM models m
         JOIN assessmentdata ad ON ad.model_id = m.id
@@ -741,14 +782,15 @@ class PlansAndProgramsExport:
                     logger.warning('No AttainmentId for sampling point %s: %s',
                                    method_id, e)
 
-            # CAM_16 is NOT the assessment method. SRS_02 identifies a spatial
-            # representativeness area an operator uploads on Management -> Spatial
-            # Representativeness, and SRS_06 points from that area at the model which
-            # assessed it -- so nothing here can derive the link. Setting it to the
-            # sampling point id pointed all 214 distinct SRSIds in the 2026-09-09 export
-            # at a SpatialRepresentativeness.csv with no rows in it. It is entered on the
-            # CAM screen now, and preserved across a recalculation by persist_compliance.
-            srs_id = None
+            # CAM_16 links to a spatial representativeness area an operator created on
+            # Management -> Spatial Representativeness. It is never invented: setting it
+            # to the sampling point id once pointed all 214 distinct SRSIds in the
+            # 2026-09-09 export at an empty SpatialRepresentativeness.csv. But an area
+            # whose (mandatory-format) SRSId was built from exactly this row's parts --
+            # SRS_<AssessmentMethodId>_<metric>_<year>_<n> for a sampling point,
+            # SRS_<ZoneId>_<PollutantId>_<metric>_<year>_<n> for a model -- is this
+            # row's area, so it is linked. persist_compliance keeps a typed SRSId over it.
+            srs_id = self._existing_srs_id(row, method_id, pollutant_id, reportingyear)
 
             # Get EEA pollutant code
             air_pollutant_code = get_pollutant_eea_code(pollutant)
@@ -806,8 +848,13 @@ class PlansAndProgramsExport:
                 # the computed one is NULL. A placeholder False would win every time.
                 # X for a model row: CAM_14 certifies that measured values from an
                 # equivalent method were corrected, and a model measures nothing.
+                # X also for a sampling point whose processes in the year are all the
+                # reference method or have none (correction_not_applicable in the
+                # query). Y/N is the operator's: Raven does not know whether a
+                # correction factor was applied.
                 "correctionfactor": ('not applicable'
-                                     if row.get('method_kind') == 'model' else None),
+                                     if row.get('method_kind') == 'model'
+                                     or row.get('correction_not_applicable') else None),
                 "attainmentid": attainment_id,
                 # The identifier without its ordering index; persist_compliance appends
                 # the index stored on the row. Additive -- no HTTP consumer reads it.

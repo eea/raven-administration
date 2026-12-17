@@ -356,9 +356,9 @@ takes the method links from `assessmentdata`. Columns fall into three tiers:
 | PollutionLevelAdjusted | `pollution_level_adjusted` | C | level | not computed yet |
 | RelativeUncertaintyValue | `relative_uncertainty_limit` | C | percent | not computed yet. Called RelativeUncertaintyLimit in the June 2026 workbook |
 | AssessmentMQI | `assessment_mqi` | C | level (3 dp) | computed, else stored, else `models.generic_mqi` |
-| CorrectionFlag | `correction_flag` | C | Y/N/X | X for model rows |
+| CorrectionFlag | `correction_flag` | C | Y/N/X | X for model rows, and for a sampling point whose processes in the year all have equivalence `ref` or `noRef`. Otherwise Y/N is entered; a stored value wins over the derived X. |
 | AttainmentId | `attainment_id` | D (AQR3 key) | text | `ATT_<regime parts>_<ReportingYear>_<attainment_index>`. Built from the regime id with the operator's stored index. |
-| SRSId | `srs_id` | C (entered) | text | Never derived. Matches `spatial_representativeness.srs_id`, checked by the API with no FK. |
+| SRSId | `srs_id` | C (linked or entered) | text | Never invented. On recalculation an empty SRSId is linked to an existing area whose id was built from this row's parts (`SRS_<AssessmentMethodId>_<metric>_<year>_<n>`, or `SRS_<ZoneId>_<PollutantId>_<metric>_<year>_<n>` for a model; lowest index). A stored value wins. Matches `spatial_representativeness.srs_id` (no FK; Finish the upgrade flags a dangling one). |
 | PreliminaryReason | `preliminary_reason_id` → `eea_exceedancereason.notation` | C | notation | |
 | Deletion | `deletion` | O | boolean Y/N | AQR3 retraction flag. The guide types it char(1) with `aq/deletion` (Y/N); Raven keeps the boolean. |
 
@@ -445,7 +445,8 @@ saved. They are not reported.
 | OMR PollutantId, Unit, TimeResolution | Taken from `sampling_points`. Not stored per observation. |
 | OMR ResultTime | `observations.data_changed_at` (falling back to `touched`), a change timestamp rather than a recorded result time. Also the UTD change marker. |
 | CAM AttainmentId, PollutantId, AssessmentType | Derived on recalculation |
-| CAM PollutionLevelAdjusted, RelativeUncertaintyValue, PreliminaryReason, SRSId | Not computed. Empty unless an operator enters them. |
+| CAM PollutionLevelAdjusted, RelativeUncertaintyValue, PreliminaryReason | Not computed. Empty unless an operator enters them. |
+| CAM SRSId | Linked to an existing SRS area with the matching id, else entered. |
 | ZGE `properties.srid` | Constant `"4326"` |
 | DOC_05 / MRE_11 / SRE_04 attachment content | Filenames only. The files are uploaded to Reportnet 3 by hand. |
 

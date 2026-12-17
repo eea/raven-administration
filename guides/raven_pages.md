@@ -660,6 +660,7 @@ Most pages use the same layout: a toolbar, an AG Grid table and a create/edit di
 - **Purpose:** Spatial representativeness areas of sampling points or models, and exceedance extents. Feeds AQR3 **SRS** (SpatialRepresentativeness), **SRI** (SRSInline, the grid cells) and **SRE** (SRSExternal, the GeoTIFF reference). CAM_16 links to the SRS Id.
 - **Required permission:** `management`. The API also requires only `management`.
 - **Features:**
+  - An SRS Id that is not in the mandatory AQR3 format (an area that arrived from an older Raven, SQL or a migration) is shown in **red**. The **Id format** column (off by default; turn it on under Columns) says OK or Wrong format, so filtering on it lists only the ones to fix. Finish the upgrade reports the same.
   - Grid, search, Add, Edit, Delete, **Duplicate** (enabled in the context menu), CSV **Upload** and **Download**. The CSV holds the applications only, without the cells.
   - Key: **SRS Application Id**. The grid shows a **Cells** count.
   - **Custom dialog**:
@@ -1453,7 +1454,7 @@ deployment were left out.*
 - **Features:**
   - "Checking…" while loading. With nothing left: a green **Nothing outstanding** box that points to Dataflow.
   - Otherwise a summary ("N things to finish…, M of which Reportnet 3 will reject the submission over") and one card per task: a badge (**Must fix** = blocker, red; **Should fix** = recommended, yellow), title, *why*, numbered *how* steps, example ids ("… and N more").
-  - A **Go to <where>** button that opens the page to fix it: Assessment regimes (identifier format, regime without zone, sampling points not linked to a regime), Documents (missing classification document), Settings (country/timezone not set), Stations (no EoI code), Authorities (no e-mail), Dataflow (compliance not calculated), Sampling Points (no location history).
+  - A **Go to <where>** button that opens the page to fix it: Assessment regimes (identifier format, regime without zone, sampling points not linked to a regime), Documents (missing classification document), Settings (country/timezone not set), Stations (no EoI code), Authorities (no e-mail), Dataflow (compliance not calculated), Sampling Points (no location history), Spatial Representativeness (SRSId not in the mandatory format), Compliance Assessment Method (SRSId naming no spatial representativeness area).
   - For badly formatted regime identifiers (not `ARE_…`), the button **Rebuild N identifier(s) now** calls `/api/management/assessmentregimes/repair-id` for each example. It reports how many were rebuilt and which failed because data is missing.
 - **Data written/read:** read-only `GET /api/management/upgrade/tasks` over `assessment_regimes`, `documents`, `settings`, `stations`, `authorities`, `sampling_points`, `assessment_data`, SPL and compliance tables. The repair action updates `assessment_regimes` ids.
 - **Notes/gotchas:**

@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- **CAM CorrectionFlag and SRSId filled where Raven can tell.** Recalculate compliance
+  sets CorrectionFlag X (not applicable) for a sampling point whose processes in the year
+  all use the reference method or have none (equivalence `ref`/`noRef`), as for model
+  rows; Y/N for an equivalent method is still entered. An empty CAM SRSId is linked to an
+  existing spatial representativeness area whose id was built from the row's own parts
+  (assessment method or zone+pollutant, reporting metric, year). Typed values always win.
+- **Finish the upgrade flags SRS identifiers.** An SRSId outside the mandatory AQR3
+  format, and a CAM SRSId naming no area, are listed as blockers (also on Dataflow).
+  On Spatial Representativeness such an SRSId is shown in red, and an optional **Id
+  format** column lets you filter on them.
 - **Import page with an import log; manual imports run in the background.** Import
   process → **Import** (was *Manual import*) has the upload on top and the import log
   below: every import, manual or API, with type, file, user, start and end time,

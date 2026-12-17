@@ -306,6 +306,58 @@ def _check_compliance_empty(cursor) -> Optional[Task]:
         severity=BLOCKER, count=regimes)
 
 
+def _check_srs_id_format(cursor) -> Optional[Task]:
+    """SRS_02. The editor refuses an SRSId outside the mandatory format, but an area
+    that arrived another way (an older Raven, SQL, a migration) was never checked."""
+    from core.eea.id_generator import is_valid_identifier
+    ids = _column(cursor, "select distinct srs_id from spatial_representativeness "
+                          "where srs_id is not null order by srs_id", limit=100000)
+    bad = [i for i in ids if not is_valid_identifier('SRSId', i)]
+    if not bad:
+        return None
+    return Task(
+        id='srs-id-format',
+        title=f'{len(bad)} spatial representativeness SRSId(s) are not in the mandatory format',
+        why='AQR3 SRS_02 SRSId is fully mandatory: SRS_<ZoneId>_<PollutantId>_<ReportingMetric>_'
+            '<ReportingYear>_<n> for an area a model defined, or SRS_<AssessmentMethodId>_'
+            '<ReportingMetric>_<ReportingYear>_<n> for a sampling point. Reportnet 3 rejects '
+            'the SpatialRepresentativeness table with any other identifier.',
+        where='Spatial Representativeness',
+        how=['Open Spatial Representativeness and edit each area listed below.',
+             'Press Generate to build the identifier from the sampling point (or zone and '
+             'pollutant), reporting metric and year, then save.',
+             'An SRSId already reported to the EEA should not change; only rename areas that '
+             'have not been submitted yet.',
+             'Update any Compliance Assessment Method row that pointed at the old SRSId.'],
+        severity=BLOCKER, count=len(bad), examples=bad[:5])
+
+
+def _check_cam_srs_dangling(cursor) -> Optional[Task]:
+    """CAM_16 must name an area in the SpatialRepresentativeness table."""
+    sql = """
+        select distinct c.srs_id from compliance_assessment_method c
+         where c.srs_id is not null and c.srs_id <> ''
+           and not exists (select 1 from spatial_representativeness s
+                            where s.srs_id = c.srs_id)
+         order by 1
+    """
+    ids = _column(cursor, sql, limit=100000)
+    if not ids:
+        return None
+    return Task(
+        id='cam-srs-dangling',
+        title=f'{len(ids)} Compliance Assessment Method SRSId(s) name no spatial '
+              f'representativeness area',
+        why='CAM_16 SRSId links a compliance row to an area in the SpatialRepresentativeness '
+            'table, and Reportnet 3 checks the link. These SRSIds have no area, usually '
+            'because the area was renamed or deleted after the CAM row was filled in.',
+        where='Compliance Assessment Method',
+        how=['Open Compliance Assessment Method and filter on the SRSIds below.',
+             'Choose the area\'s current SRSId, or clear the field if the row has no area.',
+             'Or create the missing area on Spatial Representativeness.'],
+        severity=BLOCKER, count=len(ids), examples=ids[:5])
+
+
 LIVE_CHECKS: tuple[Callable, ...] = (
     _check_settings,
     _check_regime_identifiers,
@@ -314,6 +366,8 @@ LIVE_CHECKS: tuple[Callable, ...] = (
     _check_stations_without_eoi,
     _check_authorities_without_email,
     _check_compliance_empty,
+    _check_srs_id_format,
+    _check_cam_srs_dangling,
     _check_sampling_points_without_regime,
     _check_sampling_point_locations,
 )
