@@ -16,6 +16,7 @@ import useHistoricalExtension from "../../../composables/useHistoricalExtension"
 import WindRose from "./WindRose.vue";
 import PnsdHeatmap from "./PnsdHeatmap.vue";
 import { listSeries, isDirection } from "./windrose";
+import { pnsdRows, pnsdRowColumns, pnsdPivot } from "./pnsd";
 import IconModify from "~icons/material-symbols/tune";
 import IconReplot from "~icons/material-symbols/bar-chart";
 import IconList from "~icons/material-symbols/table-rows-narrow";
@@ -77,6 +78,24 @@ const pnsdReload = ref(0);
 // meaningful for a spectrum, so those fall back to Day.
 const PNSD_AGGREGATE = { 1000: "raw", 0: "raw", 1: "hour", 2: "day", 7: "month", 4: "month", 8: "month", 11: "month", 12: "month", 999: "month" };
 const pnsdAggregate = (m) => PNSD_AGGREGATE[m] ?? "day";
+
+// What each heatmap loaded, keyed by sampling point, for the PNSD table and Download.
+const pnsdResults = ref({});
+const onPnsdLoaded = (res) => {
+  if (!plottedPnsd.value.some((p) => p.id === res.id)) return;
+  const label = plottedPnsd.value.find((p) => p.id === res.id)?.label;
+  pnsdResults.value = { ...pnsdResults.value, [res.id]: { ...res, label } };
+};
+// In plot order, so the table lists the points as the heatmaps do.
+const pnsdLoaded = computed(() => plottedPnsd.value.map((p) => pnsdResults.value[p.id]).filter(Boolean));
+const pnsdAggregated = computed(() => pnsdQuery.value.aggregate !== "raw");
+const pnsdTableRows = computed(() => pnsdRows(pnsdLoaded.value));
+const pnsdTableColumns = computed(() => pnsdRowColumns(pnsdTableRows.value, pnsdAggregated.value));
+const pnsdPivotTable = computed(() => pnsdPivot(pnsdLoaded.value));
+const pnsdRowStyle = (params) =>
+  params.data && ((params.data.validity != null && params.data.validity < 1) || params.data.invalid > 0)
+    ? { background: "rgba(191, 97, 106, 0.1)" }
+    : {};
 const hasLineSeries = ref(true);
 
 var chart;
@@ -137,6 +156,7 @@ const plotData = async () => {
   // The period first: setting plottedPnsd mounts the heatmaps, which fetch at once.
   pnsdQuery.value = { from: query.from_dt, to: query.to_dt, aggregate: pnsdAggregate(meantype.value) };
   pnsdReload.value++;
+  pnsdResults.value = {};
   const lineIds = selectedIds.value.filter((id) => !isPnsd(id));
   plottedPnsd.value = selectedIds.value.filter(isPnsd).map((id) => {
     const t = timeseries.value.find((s) => String(s.sampling_point_id) === String(id));
@@ -172,12 +192,25 @@ const plotData = async () => {
 };
 
 const onDownload = async () => {
-  if (pivotView.value) {
-    downloadCsv(pivotData.value, pivotColumns.value, "historical_data_pivot");
+  const hasLines = filteredGridData.value.length > 0;
+  const hasPnsd = pnsdTableRows.value.length > 0;
+  if (!hasLines && !hasPnsd) {
+    Eventy.showHideMessage("Nothing to download: plot some data first.", "warning", 4000);
     return;
   }
-  const exportColumns = gridDataColumns.value.filter((c) => c.field !== "_color");
-  downloadCsv(filteredGridData.value, exportColumns, "historical_data");
+  if (hasLines) {
+    if (pivotView.value) downloadCsv(pivotData.value, pivotColumns.value, "historical_data_pivot");
+    else downloadCsv(filteredGridData.value, gridDataColumns.value.filter((c) => c.field !== "_color"), "historical_data");
+  }
+  // PNSD is a different shape (one value per size bin), so it gets its own file, in
+  // the shape the table shows.
+  if (hasPnsd) {
+    if (pivotView.value) downloadCsv(pnsdPivotTable.value.rows, pnsdPivotTable.value.columns, "historical_pnsd_pivot");
+    else downloadCsv(pnsdTableRows.value, pnsdTableColumns.value, "historical_pnsd");
+    if (pnsdLoaded.value.some((r) => r.truncated)) {
+      Eventy.showHideMessage("The PNSD file holds only the first 200 000 bin values per series. Choose a shorter period, or Hour, Day or Month.", "warning", 10000);
+    }
+  }
 };
 const onPresetSelect = ({ from, to }) => {
   fromtime.value = from;
@@ -538,7 +571,7 @@ const pivotData = computed(() => {
     </Container>
 
     <Container v-for="p in showPlot ? plottedPnsd : []" :key="p.id" class="mt-4 p-4!">
-      <PnsdHeatmap :sampling-point-id="p.id" :label="p.label" :from="pnsdQuery.from" :to="pnsdQuery.to" :aggregate="pnsdQuery.aggregate" :reload="pnsdReload" />
+      <PnsdHeatmap :sampling-point-id="p.id" :label="p.label" :from="pnsdQuery.from" :to="pnsdQuery.to" :aggregate="pnsdQuery.aggregate" :reload="pnsdReload" @loaded="onPnsdLoaded" />
     </Container>
 
     <Container v-if="showPlot && showWindRose && hasWindDirection" class="mt-4 p-4!">
@@ -546,17 +579,29 @@ const pivotData = computed(() => {
     </Container>
 
     <!-- Straight on the page background (no card) to save margins; tall enough for ~10 rows. -->
-    <div v-show="showPlot && hasLineSeries" class="flex-1 mt-4 flex flex-col min-h-[440px]">
+    <div v-show="showPlot && (hasLineSeries || pnsdTableRows.length > 0)" class="flex-1 mt-4 flex flex-col min-h-[440px]">
       <div class="flex justify-end mb-2">
         <div class="flex items-center gap-1.5 cursor-pointer select-none text-sm font-bold" @click="pivotView = !pivotView" :title="pivotView ? 'Switch to row view' : 'Switch to pivot view'">
           <component :is="pivotView ? IconList : IconPivot" class="text-base text-nord10" />
           {{ pivotView ? "Row view" : "Pivot view" }}
         </div>
       </div>
-      <div class="flex-1 min-h-[400px]">
+      <div v-if="hasLineSeries" class="flex-1 min-h-[400px]">
         <DataTable v-if="!pivotView" :columns="gridDataColumns" :data="filteredGridData" :get-row-style="getRowStyle"></DataTable>
         <DataTable v-else :columns="pivotColumns" :data="pivotData"></DataTable>
       </div>
+      <template v-if="pnsdTableRows.length > 0">
+        <div class="text-sm font-bold mt-4 mb-2">
+          PNSD
+          <span class="font-normal text-nord3">
+            — {{ pivotView ? "one row per scan, one column per size bin" : "one row per size bin" }}{{ pnsdAggregated ? `, ${pnsdQuery.aggregate}ly mean of valid scans` : "" }}
+          </span>
+        </div>
+        <div class="flex-1 min-h-[400px]">
+          <DataTable v-if="!pivotView" :key="'pnsd-rows'" :columns="pnsdTableColumns" :data="pnsdTableRows" :get-row-style="pnsdRowStyle"></DataTable>
+          <DataTable v-else :key="'pnsd-pivot'" :columns="pnsdPivotTable.columns" :data="pnsdPivotTable.rows" :get-row-style="pnsdRowStyle"></DataTable>
+        </div>
+      </template>
     </div>
   </CommonLayout>
 </template>

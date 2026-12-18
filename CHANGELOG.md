@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- **PNSD in Historical: table and Download.** A PNSD series was only a heatmap. It now
+  also gets a PNSD table under the plot: Row view (one row per size bin) or Pivot view
+  (one row per scan, one column per bin). Download saves it as a separate CSV,
+  `historical_pnsd` or `historical_pnsd_pivot`.
 - **Generate regimes says why a combination cannot be generated.** An EEA objective
   that names a vocabulary term Raven lacks (O3 LTO-H names reporting metric
   `daysAbove4`) used to be listed and then skipped with only "skipped 3". The generator

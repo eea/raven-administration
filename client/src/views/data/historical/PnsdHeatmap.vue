@@ -19,6 +19,8 @@ const props = defineProps({
   aggregate: { type: String, default: "raw" }, // raw | hour | day | month
   reload: { type: Number, default: 0 } // bumped by the page to refetch
 });
+// The loaded rows go to the page too, for its table and Download.
+const emit = defineEmits(["loaded"]);
 
 const canvas = ref(null);
 const wrapper = ref(null);
@@ -58,6 +60,13 @@ const load = async () => {
   result.value = data;
   error.value = failure;
   loading.value = false;
+  emit("loaded", {
+    id: props.samplingPointId,
+    rows: data?.rows ?? [],
+    meta: data?.meta ?? null,
+    truncated: !!data?.truncated,
+    aggregate: props.aggregate
+  });
   await nextTick();
   draw();
 };

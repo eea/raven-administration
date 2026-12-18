@@ -129,6 +129,12 @@ series is drawn as a **heatmap** rather than a line: time along the x-axis, part
   time are still drawn as lines above them.
 - At most 200 000 bin values are drawn. For a longer period with raw scans, the heatmap
   says so; choose a shorter period or Hour/Day.
+- The values are also listed in a **PNSD** table under the plot. **Row view** has one row
+  per size bin; **Pivot view** has one row per scan and one column per size bin, as most
+  instruments write it. Invalid bins are tinted, and left empty in the pivot.
+- **Download** (toolbar) saves the PNSD table as its own CSV, `historical_pnsd` or
+  `historical_pnsd_pivot`, next to the file for any ordinary series. It holds the same
+  values as the table, so the 200 000 limit applies to it too.
 
 ![A synthetic day of 5-minute scans, Original: a nucleation event from 10:00 grows to about 50 nm; the invalid hour 20:00–21:00 is grey](assets/screenshots/pnsd_historical__heatmap_raw.png)
 
