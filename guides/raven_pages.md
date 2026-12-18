@@ -875,7 +875,7 @@ Most pages use the same layout: a toolbar, an AG Grid table and a create/edit di
     - Aggregated columns: Datetime / Value / Coverage / ….
     - Invalid rows are tinted. Hidden series are left out of the grid.
     - **Pivot view / Row view** toggle: the pivot has one column per series.
-    - A PNSD series (drawn as a heatmap) gets its own **PNSD** grid below. Row view has one row per size bin (From / To / Lower / Upper nm / Value / Unit / Validity / Verification, or Scans for averages). Pivot view has one row per scan and one column per size bin. Invalid bins are tinted, and left empty in the pivot.
+    - A PNSD series (drawn as a heatmap) gets its own **PNSD** grid below. Row view has one row per size bin (From / To / Lower / Upper nm / Value / Unit / Validity / Verification, or Scans for averages). Its own **Pivot view / Row view** toggle, on the PNSD title line, switches to one row per scan and one column per size bin. Invalid bins are tinted, and left empty in the pivot.
   - Toolbar **Download** saves a CSV of the current view: rows (`historical_data`) or pivot (`historical_data_pivot`). PNSD goes to a separate file in the same shape (`historical_pnsd` or `historical_pnsd_pivot`).
   - Deep links: `?ids=1;2&from=…&to=…` pre-selects the series and plots straight away. Dashboard, Latest data and others use this.
 - **Data sources**: `GET /api/data/historical/timeseries` (series the user can access), `POST /api/data/historical` (aggregation over `observations`), and `/api/data/favorites`.

@@ -205,7 +205,7 @@ const onDownload = async () => {
   // PNSD is a different shape (one value per size bin), so it gets its own file, in
   // the shape the table shows.
   if (hasPnsd) {
-    if (pivotView.value) downloadCsv(pnsdPivotTable.value.rows, pnsdPivotTable.value.columns, "historical_pnsd_pivot");
+    if (pnsdPivotView.value) downloadCsv(pnsdPivotTable.value.rows, pnsdPivotTable.value.columns, "historical_pnsd_pivot");
     else downloadCsv(pnsdTableRows.value, pnsdTableColumns.value, "historical_pnsd");
     if (pnsdLoaded.value.some((r) => r.truncated)) {
       Eventy.showHideMessage("The PNSD file holds only the first 200 000 bin values per series. Choose a shorter period, or Hour, Day or Month.", "warning", 10000);
@@ -395,6 +395,8 @@ const applyFavorite = (favorite) => {
 };
 
 const pivotView = ref(false);
+// PNSD has its own toggle: its pivot (bins as columns) is a different thing.
+const pnsdPivotView = ref(false);
 
 const pivotColumns = computed(() => {
   if (!filteredGridData.value.length) return [];
@@ -580,7 +582,7 @@ const pivotData = computed(() => {
 
     <!-- Straight on the page background (no card) to save margins; tall enough for ~10 rows. -->
     <div v-show="showPlot && (hasLineSeries || pnsdTableRows.length > 0)" class="flex-1 mt-4 flex flex-col min-h-[440px]">
-      <div class="flex justify-end mb-2">
+      <div v-if="hasLineSeries" class="flex justify-end mb-2">
         <div class="flex items-center gap-1.5 cursor-pointer select-none text-sm font-bold" @click="pivotView = !pivotView" :title="pivotView ? 'Switch to row view' : 'Switch to pivot view'">
           <component :is="pivotView ? IconList : IconPivot" class="text-base text-nord10" />
           {{ pivotView ? "Row view" : "Pivot view" }}
@@ -591,14 +593,20 @@ const pivotData = computed(() => {
         <DataTable v-else :columns="pivotColumns" :data="pivotData"></DataTable>
       </div>
       <template v-if="pnsdTableRows.length > 0">
-        <div class="text-sm font-bold mt-4 mb-2">
-          PNSD
-          <span class="font-normal text-nord3">
-            — {{ pivotView ? "one row per scan, one column per size bin" : "one row per size bin" }}{{ pnsdAggregated ? `, ${pnsdQuery.aggregate}ly mean of valid scans` : "" }}
-          </span>
+        <div class="flex items-center justify-between gap-4 mb-2" :class="hasLineSeries ? 'mt-4' : ''">
+          <div class="text-sm font-bold">
+            PNSD
+            <span class="font-normal text-nord3">
+              — {{ pnsdPivotView ? "one row per scan, one column per size bin" : "one row per size bin" }}{{ pnsdAggregated ? `, ${pnsdQuery.aggregate}ly mean of valid scans` : "" }}
+            </span>
+          </div>
+          <div class="flex items-center gap-1.5 cursor-pointer select-none text-sm font-bold" @click="pnsdPivotView = !pnsdPivotView" :title="pnsdPivotView ? 'Switch to row view' : 'Switch to pivot view'">
+            <component :is="pnsdPivotView ? IconList : IconPivot" class="text-base text-nord10" />
+            {{ pnsdPivotView ? "Row view" : "Pivot view" }}
+          </div>
         </div>
         <div class="flex-1 min-h-[400px]">
-          <DataTable v-if="!pivotView" :key="'pnsd-rows'" :columns="pnsdTableColumns" :data="pnsdTableRows" :get-row-style="pnsdRowStyle"></DataTable>
+          <DataTable v-if="!pnsdPivotView" :key="'pnsd-rows'" :columns="pnsdTableColumns" :data="pnsdTableRows" :get-row-style="pnsdRowStyle"></DataTable>
           <DataTable v-else :key="'pnsd-pivot'" :columns="pnsdPivotTable.columns" :data="pnsdPivotTable.rows" :get-row-style="pnsdRowStyle"></DataTable>
         </div>
       </template>

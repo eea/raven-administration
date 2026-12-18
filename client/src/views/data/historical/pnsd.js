@@ -133,9 +133,9 @@ export const pnsdPivot = (results) => {
   const lowers = [...edges.keys()].sort((a, b) => a - b);
   const key = (lo) => `b_${String(lo).replace(/[^0-9a-zA-Z]/g, "_")}`;
   const columns = [
-    { field: "series", headerName: "Series", minWidth: 180, filter: true, pinned: "left" },
-    { field: "from_time", headerName: "From", minWidth: 150, filter: true, pinned: "left" },
-    { field: "to_time", headerName: "To", minWidth: 150, filter: true },
+    { field: "series", headerName: "Series", minWidth: 220, filter: true, pinned: "left" },
+    { field: "from_time", headerName: "From", minWidth: 175, filter: true, pinned: "left" },
+    { field: "to_time", headerName: "To", minWidth: 175, filter: true },
     ...lowers.map((lo) => ({
       field: key(lo),
       headerName: `${binNumber(lo)}–${binNumber(edges.get(lo)[1])} nm`,

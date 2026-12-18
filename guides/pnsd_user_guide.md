@@ -131,7 +131,7 @@ series is drawn as a **heatmap** rather than a line: time along the x-axis, part
   says so; choose a shorter period or Hour/Day.
 - The values are also listed in a **PNSD** table under the plot. **Row view** has one row
   per size bin; **Pivot view** has one row per scan and one column per size bin, as most
-  instruments write it. Invalid bins are tinted, and left empty in the pivot.
+  instruments write it. The table has its own Row/Pivot toggle on its title line. Invalid bins are tinted, and left empty in the pivot.
 - **Download** (toolbar) saves the PNSD table as its own CSV, `historical_pnsd` or
   `historical_pnsd_pivot`, next to the file for any ordinary series. It holds the same
   values as the table, so the 200 000 limit applies to it too.
