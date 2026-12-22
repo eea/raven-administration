@@ -1,6 +1,12 @@
 import { YES_NO_NA, yesNoNaLabel } from "../../../helpers/yesNoNa.js";
 import { HELP } from "./help.js";
 
+// SPL_13-15 are only required for the categories they describe: kerb and building
+// distance for traffic, the emission source distance for a point source. Mirrors
+// REQUIRED_DISTANCES in api/endpoints/management/samplingpoints/models.py.
+const isTraffic = (r) => r.sampling_point_category_id === "traffic";
+const isPointSource = (r) => ["industrial", "port", "airport"].includes(r.sampling_point_category_id);
+
 const pageOptions = (lookups) => ({
   entityName: "Sampling Point",
   showRequiredAndoptionalSideBySideInCrud: false,
@@ -14,9 +20,9 @@ const pageOptions = (lookups) => ({
     { type: "checkbox", label: "Private", prop: "private", required: true, default: false, enableInEdit: true, showInGrid: true },
     { type: "checkbox", label: "Public API", prop: "use_in_public_api", required: true, default: false, enableInEdit: true, showInGrid: true },
     { type: "number", label: "Inlet Height", prop: "inlet_height", placeholder: "num: Inlet height in metres", ...HELP.inlet_height, required: true, default: null, enableInEdit: true, showInGrid: false },
-    { type: "number", label: "Building Distance", prop: "building_distance", placeholder: "num: Building distance in metres", ...HELP.building_distance, required: true, default: null, enableInEdit: true, showInGrid: false },
-    { type: "number", label: "Kerb Distance", prop: "kerb_distance", placeholder: "num: Kerb distance in metres", ...HELP.kerb_distance, required: true, default: null, enableInEdit: true, showInGrid: false },
-    { type: "number", label: "Emission Source Distance", prop: "emission_source_distance", placeholder: "num: Emission source distance in metres", ...HELP.emission_source_distance, required: true, default: null, enableInEdit: true, showInGrid: false },
+    { type: "number", label: "Building Distance", prop: "building_distance", placeholder: "num: Building distance in metres", ...HELP.building_distance, required: isTraffic, default: null, enableInEdit: true, showInGrid: false },
+    { type: "number", label: "Kerb Distance", prop: "kerb_distance", placeholder: "num: Kerb distance in metres", ...HELP.kerb_distance, required: isTraffic, default: null, enableInEdit: true, showInGrid: false },
+    { type: "number", label: "Emission Source Distance", prop: "emission_source_distance", placeholder: "num: Emission source distance in metres", ...HELP.emission_source_distance, required: isPointSource, default: null, enableInEdit: true, showInGrid: false },
 
     // OPTIONAL
     { type: "text", label: "Reference Id", prop: "sampling_point_reference_id", placeholder: "str: SPOref_<StationEoICode>_<PollutantId>_<idx>", ...HELP.sampling_point_reference_id, required: false, default: null, enableInEdit: true, showInGrid: false },

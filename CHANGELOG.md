@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- **Sampling point distances required only where they apply.** Building, Kerb and
+  Emission source distance were required for every sampling point, so a background
+  point could not be saved without a distance to an emission source it does not have
+  (and points migrated from Raven 3 have none). Now Building and Kerb distance are
+  required only for a Traffic point and Emission source distance only for an
+  Industrial, Port or Airport point; the fields move between Required and Optional as
+  the Category changes, and the API checks the same rule. AQR3 makes none of SPL_13–15
+  mandatory.
 - **PNSD in Historical: table and Download.** A PNSD series was only a heatmap. It now
   also gets a PNSD table under the plot: Row view (one row per size bin) or Pivot view
   (one row per scan, one column per bin). Download saves it as a separate CSV,

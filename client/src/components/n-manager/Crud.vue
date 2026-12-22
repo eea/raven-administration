@@ -39,14 +39,19 @@ watch(
   }
 );
 
+// `required` is a boolean, or a function of the record being edited for a field that
+// is only required in some cases (e.g. kerb distance for a traffic sampling point).
+// The field then moves between the Required and Optional sections as the record changes.
+const isRequired = (p) => (typeof p.required === "function" ? !!p.required(obj.value ?? {}) : !!p.required);
+
 const cmp_required_properties = computed(() => {
   if (!props.options.properties) return [];
-  return props.options.properties.filter((p) => !!p.required && p.type != "gridOnly");
+  return props.options.properties.filter((p) => isRequired(p) && p.type != "gridOnly");
 });
 
 const cmp_optional_properties = computed(() => {
   if (!props.options.properties) return [];
-  return props.options.properties.filter((p) => !p.required && p.type != "gridOnly");
+  return props.options.properties.filter((p) => !isRequired(p) && p.type != "gridOnly");
 });
 
 const handleSave = () => {

@@ -1,7 +1,18 @@
 from core.base_model import RavenBaseModel
 from typing import Optional
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from core.reporting.aqr3.yesno import YesNoNARequired
+
+
+# SamplingPointCategory (aq/samplingpointcategory) -> distances that must be filled.
+# Mirrored in client/src/views/management/samplingpoints/pageOptions.js.
+_EMISSION_SOURCE = (('emission_source_distance', 'Emission source distance'),)
+REQUIRED_DISTANCES = {
+    'traffic': (('building_distance', 'Building distance'), ('kerb_distance', 'Kerb distance')),
+    'industrial': _EMISSION_SOURCE,
+    'port': _EMISSION_SOURCE,
+    'airport': _EMISSION_SOURCE,
+}
 
 
 class SamplingPointsModel(RavenBaseModel):
@@ -16,9 +27,14 @@ class SamplingPointsModel(RavenBaseModel):
     from_time: Optional[str] = None
     to_time: Optional[str] = None
     inlet_height: float
-    building_distance: float
-    kerb_distance: float
-    emission_source_distance: float
+    # SPL_13-15. AQR3 makes none of them mandatory, and they only mean something for
+    # some kinds of site: kerb and building distance for a traffic point, the distance
+    # to the emission source for a point source (industrial, port, airport). Required
+    # for those categories only; a background point measures the combined effect of
+    # many sources and has no single one to measure from. See _distances_by_category.
+    building_distance: Optional[float] = None
+    kerb_distance: Optional[float] = None
+    emission_source_distance: Optional[float] = None
     hotspot: YesNoNARequired = 'N'     # SPL_07: Y, N or X
     logger_id: Optional[str] = None
     private: bool
@@ -47,6 +63,22 @@ class SamplingPointsModel(RavenBaseModel):
             return None
         v = str(v).strip()
         return v or None
+
+    @field_validator('building_distance', 'kerb_distance', 'emission_source_distance', mode='before')
+    @classmethod
+    def _blank_distance_is_none(cls, v):
+        # A cleared number input arrives as "".
+        if isinstance(v, str) and not v.strip():
+            return None
+        return v
+
+    @model_validator(mode='after')
+    def _distances_by_category(self):
+        for field, label in REQUIRED_DISTANCES.get(self.sampling_point_category_id, ()):
+            if getattr(self, field) is None:
+                raise ValueError(
+                    f'{label} is required when the category is {self.sampling_point_category_id}')
+        return self
 
     def __getitem__(self, key):
         return super().__getattribute__(key)

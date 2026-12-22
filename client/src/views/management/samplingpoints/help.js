@@ -45,9 +45,9 @@ export const HELP = {
   longitude: { help: "AQR3 SPL_10 Longitude. Decimal degrees. The export quantises to six decimals, the scale AQR3 declares." },
   altitude: { help: "AQR3 SPL_11 Altitude. Metres above sea level." },
   inlet_height: { help: "AQR3 SPL_12 InletHeight. Height of the sampling inlet above ground, in metres." },
-  building_distance: { help: "AQR3 SPL_13 BuildingDistance. Horizontal distance from the inlet to the nearest building, in metres." },
-  kerb_distance: { help: "AQR3 SPL_14 KerbDistance. Horizontal distance from the inlet to the nearest road kerb, in metres." },
-  emission_source_distance: { help: "AQR3 SPL_15 EmissionSourceDistance. Horizontal distance from the main emission source, in metres." }
+  building_distance: { help: "AQR3 SPL_13 BuildingDistance. Horizontal distance from the inlet to the nearest building, in metres. Required for a traffic sampling point, optional otherwise." },
+  kerb_distance: { help: "AQR3 SPL_14 KerbDistance. Horizontal distance from the inlet to the nearest road kerb, in metres. Required for a traffic sampling point, optional otherwise." },
+  emission_source_distance: { help: "AQR3 SPL_15 EmissionSourceDistance. Horizontal distance from the main emission source, in metres. Required for a point source (industrial, port or airport sampling point), optional otherwise; a background point has no single source." }
 };
 
 export default HELP;

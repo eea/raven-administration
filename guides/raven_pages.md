@@ -405,7 +405,9 @@ Most pages use the same layout: a toolbar, an AG Grid table and a create/edit di
 | Unit | `unit_id` | yes |
 | Category | `sampling_point_category_id` (SPL_06) | yes |
 | Private / Public API | `private`, `use_in_public_api` | yes (checkbox) |
-| Inlet Height, Building / Kerb / Emission Source Distance | `inlet_height`, `building_distance`, `kerb_distance`, `emission_source_distance` (SPL_12–15) | yes |
+| Inlet Height | `inlet_height` (SPL_12) | yes |
+| Building / Kerb Distance | `building_distance`, `kerb_distance` (SPL_13–14) | only when Category is Traffic |
+| Emission Source Distance | `emission_source_distance` (SPL_15) | only when Category is Industrial, Port or Airport |
 | Reference Id | `sampling_point_reference_id` (SPO_03) | no (generated) |
 | Active From / To | `from_time` (SPL_03 default) / `to_time` (SPL_04) | no (but From is part of the SPL key) |
 | Hotspot | `hotspot` Y/N/X (SPL_07, default N) | yes (in Optional block, has default) |
