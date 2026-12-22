@@ -135,7 +135,7 @@ const title = computed(() => (props.isEdit ? "Edit Document" : "Create Document"
       <div class="mb-2">
         <FieldLabel class="font-bold" label="Original URL" />
         <input class="input w-full" v-model="obj.document_original_url" :disabled="!!file"
-               :placeholder="file ? 'set to the public URL Raven gives the PDF' : 'str: where the document is published (max 100 chars)'" />
+               :placeholder="file ? 'set to the public URL Raven gives the PDF' : 'str: where the document is published (max 250 chars)'" />
       </div>
     </div>
 

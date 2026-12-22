@@ -251,8 +251,8 @@ def get_lookups():
 
 SRS_ID_FORMATS = ('SRS_<ZoneId>_<PollutantId>_<ReportingMetric>_<ReportingYear>_<n> for an '
                   'area a model defined (e.g. SRS_ZON_DU000A_0005_aMean_2024_1), or '
-                  'SRS_<AssessmentMethodId>_<ReportingMetric>_<ReportingYear>_<n> for a '
-                  'sampling point (e.g. SRS_SPO_DUST0003_0008_100_aMean_2024_1)')
+                  'SRS_<AssessmentMethodId>_<ReportingMetric>_<ReportingYear> for a '
+                  'sampling point (e.g. SRS_SPO_DUST0003_0008_100_aMean_2024)')
 
 
 def _srs_parts(cursor, data):
@@ -292,13 +292,23 @@ def _srs_parts(cursor, data):
         raise BadRequest(f'Reporting year {year!r} is not a year.')
 
 
-def next_srs_id(cursor, subject, metric, year, current=None):
+def next_srs_id(cursor, subject, metric, year, current=None, is_sampling_point=False):
     """The SRSId for these parts with the lowest free ordering index.
 
     `current` is the area's present SRSId: if it already has these parts it is kept,
     so generating again for an area that is already right does not renumber it.
     """
     stem = SEP.join(['SRS', str(subject), str(metric), str(year)])
+    if is_sampling_point:
+        # The guide's sampling point format has no ordering index: one area per point,
+        # metric and year, shared by its spo and exc applications. An id generated
+        # with _<n> before 4.502.46 is still valid and is kept.
+        if current and (current == stem or current.rsplit(SEP, 1)[0] == stem):
+            return current
+        try:
+            return EEAIDGenerator.generate_srs_id(subject, metric, year, None)
+        except IdentifierError as e:
+            raise BadRequest(str(e))
     if current and current.rsplit(SEP, 1)[0] == stem:
         return current
     cursor.execute("SELECT DISTINCT srs_id FROM spatial_representativeness "
@@ -325,7 +335,8 @@ def generate_srs_id():
     with CursorFromPool() as cursor:
         subject, metric, year = _srs_parts(cursor, data)
         return jsonify({'srs_id': next_srs_id(cursor, subject, metric, year,
-                                              data.get('current'))})
+                                              data.get('current'),
+                                              bool(data.get('sampling_point_id')))})
 
 
 @sr_endpoint.route("/api/management/spatialrepresentativeness", methods=["GET"])
@@ -364,7 +375,8 @@ def get_all():
 # SRS_04 and SRS_05 values, and the suffix a derived SRSApplicationId gets.
 APPLICATIONS = {'spo_sr': 'spo', 'exc_sr': 'exc'}
 ENCODINGS = ('inline', 'external')
-MAX_ID = 50
+# SRS_03 SRSApplicationId is varchar(100) in the online guide (50 until 4.502.46).
+MAX_ID = 100
 
 
 def _validated(cursor, obj):

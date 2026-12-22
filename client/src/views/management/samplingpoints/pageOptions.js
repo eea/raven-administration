@@ -6,6 +6,9 @@ import { HELP } from "./help.js";
 // REQUIRED_DISTANCES in api/endpoints/management/samplingpoints/models.py.
 const isTraffic = (r) => r.sampling_point_category_id === "traffic";
 const isPointSource = (r) => ["industrial", "port", "airport"].includes(r.sampling_point_category_id);
+// Time resolution and unit may be empty for a series that is not reported (a
+// sub-hourly or weather series has no AQR3 term). Mirrors _reported_needs in models.py.
+const isReported = (r) => r.report_to_eea !== false;
 
 const pageOptions = (lookups) => ({
   entityName: "Sampling Point",
@@ -14,8 +17,8 @@ const pageOptions = (lookups) => ({
     // REQUIRED
     { type: "text", label: "Id", prop: "id", placeholder: "Leave empty to generate SPO_<EoI>_<pollutant>_<n>", ...HELP.id, required: false, default: null, enableInEdit: false, showInGrid: true },
     { type: "lookup", label: "Station", prop_id: "station_id", prop: "station", lookup: "stations", ...HELP.station, required: true, default: null, enableInEdit: true, showInGrid: true },
-    { type: "lookup", label: "Time Resolution", prop_id: "time_resolution_id", prop: "time_resolution", required: true, lookup: "time_resolutions", default: null, enableInEdit: true, showInGrid: true },
-    { type: "lookup", label: "Unit", prop_id: "unit_id", prop: "unit", required: true, lookup: "units", default: null, enableInEdit: true, showInGrid: true },
+    { type: "lookup", label: "Time Resolution", prop_id: "time_resolution_id", prop: "time_resolution", required: isReported, lookup: "time_resolutions", default: null, enableInEdit: true, showInGrid: true },
+    { type: "lookup", label: "Unit", prop_id: "unit_id", prop: "unit", required: isReported, lookup: "units", default: null, enableInEdit: true, showInGrid: true },
     { type: "lookup", label: "Category", prop_id: "sampling_point_category_id", prop: "sampling_point_category", lookup: "sampling_point_categories", ...HELP.sampling_point_category, required: true, default: null, enableInEdit: true, showInGrid: true },
     { type: "checkbox", label: "Private", prop: "private", required: true, default: false, enableInEdit: true, showInGrid: true },
     { type: "checkbox", label: "Public API", prop: "use_in_public_api", required: true, default: false, enableInEdit: true, showInGrid: true },

@@ -152,6 +152,118 @@ _SCOPE_SQL = f"""
 """
 
 
+# Fields AQR3 or the export needs that the forms deliberately leave optional,
+# because they are generated, recalculated or only matter for reported data
+# (4.502.46, from the required-fields audit against the online guide). Each query
+# returns the offending ids; `_METADATA_CHECKS` says what is wrong and where to fix it.
+_METADATA_SQL = {
+    'network-timezone': """
+        SELECT n.id FROM networks n
+         WHERE n.timezone_id IS NULL
+           AND EXISTS (SELECT 1 FROM stations s WHERE s.network_id = n.id AND s.report_to_eea)
+         ORDER BY n.id""",
+    'point-no-location-begin': """
+        SELECT sp.id FROM sampling_points sp
+          JOIN stations s ON s.id = sp.station_id AND s.report_to_eea
+         WHERE sp.report_to_eea AND sp.from_time IS NULL
+           AND NOT EXISTS (SELECT 1 FROM sampling_point_locations l
+                            WHERE l.sampling_point_id = sp.id)
+         ORDER BY sp.id""",
+    'point-no-reference-id': """
+        SELECT sp.id FROM sampling_points sp
+          JOIN stations s ON s.id = sp.station_id AND s.report_to_eea
+         WHERE sp.report_to_eea AND s.station_eoi_code IS NOT NULL AND sp.pollutant_id > 0
+           AND COALESCE(sp.sampling_point_reference_id, '') = ''
+         ORDER BY sp.id""",
+    'model-no-pollutant': """
+        SELECT id FROM models WHERE pollutant_id IS NULL OR pollutant_id <= 0 ORDER BY id""",
+    'external-result-incomplete': """
+        SELECT DISTINCT assessment_method_id FROM moe_result_external
+         WHERE pollutant_id IS NULL OR pollutant_id <= 0
+            OR COALESCE(geotiff_attachment, '') = ''
+         ORDER BY 1""",
+    'regime-no-fixed-reduction': """
+        SELECT id FROM assessment_regimes
+         WHERE COALESCE(fixed_measurement_reduction, '') = '' ORDER BY id""",
+    'adjustment-no-method': """
+        SELECT a.attainment_id || ' / ' || a.adjustment_source_id FROM pollution_level_adjustment a
+         WHERE a.adjustment_assessment_method_id IS NULL
+            OR NOT EXISTS (SELECT 1 FROM models m WHERE m.id = a.adjustment_assessment_method_id)
+         ORDER BY 1""",
+    'cam-no-pollution-level': """
+        SELECT reporting_year || ': ' || count(*), count(*) FROM compliance_assessment_method
+         WHERE pollution_level IS NULL AND NOT COALESCE(deletion, false)
+           AND reporting_year < extract(year FROM now())
+         GROUP BY reporting_year ORDER BY reporting_year DESC""",
+    'cam-no-uncertainty': """
+        SELECT c.reporting_year || ': ' || count(*), count(*) FROM compliance_assessment_method c
+         WHERE c.relative_uncertainty_limit IS NULL AND NOT COALESCE(c.deletion, false)
+           AND c.reporting_year < extract(year FROM now())
+           AND EXISTS (SELECT 1 FROM sampling_points sp WHERE sp.id = c.assessment_method_id)
+         GROUP BY c.reporting_year ORDER BY c.reporting_year DESC""",
+}
+
+# id -> (what is wrong, why it matters, where to fix it)
+_METADATA_CHECKS = {
+    'network-timezone': (
+        'networks with stations marked for EEA reporting have no timezone',
+        'STA_06 TimeZone "must be provided and will be used for calculations of AQ statistics".',
+        'Management → Networks'),
+    'point-no-location-begin': (
+        'sampling points marked for EEA reporting have no Active From and no location period',
+        'SPL_03 LocationBegin is part of the SamplingPointLocation key, so the row is exported with it empty.',
+        'Management → Sampling Points (Active From, or Locations)'),
+    'point-no-reference-id': (
+        'reported sampling points have no SamplingPointReferenceId',
+        'SPO_03 is generated when a point is saved; points saved before it existed have none.',
+        'Management → Sampling Points (open and save the point)'),
+    'model-no-pollutant': (
+        'models have no pollutant',
+        'MOE, MRI, MRE and compliance leave out a model without a pollutant (MOE_05).',
+        'Management → Models'),
+    'external-result-incomplete': (
+        'models have external results without a pollutant or a GeoTIFF',
+        'MRE rows without a pollutant are left out; without MRE_11 GeoTiffAttachment the row has no content.',
+        'Management → Models → External results'),
+    'regime-no-fixed-reduction': (
+        'assessment regimes have no Fixed Measurement Reduction',
+        'ARZ_15 is Y, N or X; an empty value fails QC.',
+        'Management → Assessment Regimes'),
+    'adjustment-no-method': (
+        'pollution level adjustments have no adjustment method, or one that is not a model',
+        'ADJ_04 AdjustmentAssessmentMethodId must name a ModelObjectiveEstimation.',
+        'Management → Pollution Level Adjustment'),
+    'cam-no-pollution-level': (
+        'compliance rows of past reporting years have no PollutionLevel',
+        'CAM_10 "must be reported for every AssessmentMethodId"; model rows are not computed.',
+        'Assessment → Compliance table'),
+    'cam-no-uncertainty': (
+        'sampling point compliance rows of past reporting years have no RelativeUncertaintyValue',
+        'CAM_12 "must be reported for every AssessmentMethodId which refer to sampling points"; Raven does not compute it.',
+        'Assessment → Compliance table'),
+}
+
+
+def _metadata_warnings(cursor, limit=20):
+    """The checks above that found something, as {id, count, ids, more, title, why,
+    where}: `ids` holds at most `limit` entries, `more` how many were left out."""
+    warnings = []
+    for check_id, sql in _METADATA_SQL.items():
+        cursor.execute(sql)
+        # One column: an offending id per row. Two: a label and how many rows it
+        # stands for (the compliance checks, one row per reporting year).
+        rows = [list(r.values()) if isinstance(r, dict) else list(r)
+                for r in cursor.fetchall()]
+        if rows:
+            title, why, where = _METADATA_CHECKS[check_id]
+            warnings.append({'id': check_id,
+                             'count': sum(r[1] if len(r) > 1 else 1 for r in rows),
+                             'more': max(0, len(rows) - limit),
+                             'ids': [r[0] for r in rows[:limit]],
+                             'title': title, 'why': why, 'where': where})
+    return warnings
+
+
 @dataflow_endpoint.route('/api/dataflow/scope', methods=['GET'])
 @jwt_required_with_exporting_claim()
 def export_scope():
@@ -160,6 +272,7 @@ def export_scope():
     with CursorFromPool() as cursor:
         cursor.execute(_SCOPE_SQL)
         row = cursor.fetchone()
+        metadata = _metadata_warnings(cursor)
     return jsonify({
         'stations': {'in_scope': row['stations_in_scope'],
                      'exported': row['stations_exported'],
@@ -171,6 +284,7 @@ def export_scope():
                             'bad_vocabulary': row['points_bad_vocabulary']},
         'settings': {'timezone_missing': row['timezone_missing']},
         'adjustments': {'orphaned': row['adjustments_orphaned']},
+        'metadata': metadata,
     })
 
 

@@ -8,6 +8,8 @@ original row behind.
 """
 from typing import Optional
 
+from pydantic import field_validator
+
 from core.base_model import RavenBaseModel
 from core.reporting.aqr3.yesno import YesNoNA
 
@@ -39,6 +41,19 @@ class LocationModel(RavenBaseModel):
     building_distance: Optional[float] = None  # SPL_13
     kerb_distance: Optional[float] = None     # SPL_14
     emission_source_distance: Optional[float] = None   # SPL_15
+
+    @field_validator('location_end', 'station_area_id', 'sampling_point_category_id',
+                     'hotspot', 'supersite', 'latitude', 'longitude', 'altitude',
+                     'inlet_height', 'building_distance', 'kerb_distance',
+                     'emission_source_distance', mode='before')
+    @classmethod
+    def _blank_is_none(cls, v):
+        # A cleared input arrives as "". For location_end that means "still current";
+        # passed on, '' fails the ::timestamp cast with a 500. For a number it means
+        # "no override", which Optional[float] would otherwise reject.
+        if isinstance(v, str) and not v.strip():
+            return None
+        return v
 
     def __getitem__(self, key):
         return super().__getattribute__(key)

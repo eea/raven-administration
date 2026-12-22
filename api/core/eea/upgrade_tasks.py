@@ -346,7 +346,7 @@ def _check_srs_id_format(cursor) -> Optional[Task]:
               f'or name no existing sampling point or zone',
         why='AQR3 SRS_02 SRSId is fully mandatory: SRS_<ZoneId>_<PollutantId>_<ReportingMetric>_'
             '<ReportingYear>_<n> for an area a model defined, or SRS_<AssessmentMethodId>_'
-            '<ReportingMetric>_<ReportingYear>_<n> for a sampling point. Reportnet 3 rejects '
+            '<ReportingMetric>_<ReportingYear> for a sampling point. Reportnet 3 rejects '
             'the SpatialRepresentativeness table with any other identifier, and an id whose '
             'AssessmentMethodId or zone does not exist links to nothing.',
         where='Spatial Representativeness',

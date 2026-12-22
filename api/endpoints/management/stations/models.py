@@ -24,7 +24,9 @@ class StationModel(RavenBaseModel):
     supersite: YesNoNARequired = 'N'   # SPL_08: Y, N or X
     station_area_id: str
     network_id: str
-    document_id: str
+    # Raven-internal; not reported to the EEA (STA_09 is the network's document).
+    # Optional so a station can be created before any document exists.
+    document_id: Optional[str] = None
     # Intent. Defaults true so an existing client that does not send the field keeps
     # the behaviour it had before the flag existed.
     report_to_eea: bool = True

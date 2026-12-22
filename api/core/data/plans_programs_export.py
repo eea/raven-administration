@@ -124,7 +124,8 @@ class PlansAndProgramsExport:
         self._srs_ids = None
 
     def _existing_srs_id(self, row, method_id, pollutant_id, reportingyear):
-        """The lowest-index existing SRSId built from this row's parts, or None."""
+        """The existing SRSId built from this row's parts (without an index, else the
+        lowest index), or None."""
         metric = row.get('reporting_metric')
         if not metric or not reportingyear:
             return None
@@ -140,7 +141,12 @@ class PlansAndProgramsExport:
         if self._srs_ids is None:
             self.cursor.execute("SELECT DISTINCT srs_id FROM spatial_representativeness")
             self._srs_ids = [r['srs_id'] for r in self.cursor.fetchall() if r['srs_id']]
-        stem = SEP.join(['SRS', str(subject), str(metric), str(reportingyear)]) + SEP
+        stem = SEP.join(['SRS', str(subject), str(metric), str(reportingyear)])
+        # The guide's sampling point format has no index (4.502.46); it wins over an
+        # older id with one.
+        if stem in self._srs_ids:
+            return stem
+        stem += SEP
         found = [(int(i[len(stem):]), i) for i in self._srs_ids
                  if i.startswith(stem) and i[len(stem):].isdigit()]
         return min(found)[1] if found else None

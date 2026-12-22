@@ -16,10 +16,10 @@ class PointModel(BaseModel):
 
 
 class SpatialRepresentativenessModel(BaseModel):
-    # SRS_02 and SRS_03, varchar(50) in the guide.
-    srs_id: str = Field(..., min_length=1, max_length=50)
+    # SRS_02 and SRS_03, varchar(100) in the online guide (50 until 4.502.46).
+    srs_id: str = Field(..., min_length=1, max_length=100)
     # Derived by the API from srs_id and the application when left empty.
-    srs_application_id: Optional[str] = Field(None, max_length=50)
+    srs_application_id: Optional[str] = Field(None, max_length=100)
     # SRS_04: spo_sr | exc_sr (eea_srapplication).
     srs_application: str = Field(..., min_length=1, max_length=100)
     # SRS_05: inline (SRI grid cells) | external (an SRE GeoTIFF).
@@ -29,13 +29,13 @@ class SpatialRepresentativenessModel(BaseModel):
     # SRI_05 / SRE_03, an integer number of metres (10 | 100 | 1000 | 10000).
     spatial_resolution: Optional[int] = None
     # SRE_04: the filename of the GeoTIFF uploaded to Reportnet3. External only.
-    geotiff_attachment: Optional[str] = Field(None, max_length=100)
+    geotiff_attachment: Optional[str] = Field(None, max_length=250)
     # Where an inline area comes from: points as JSON (the API's original shape), a
     # file staged by /parse (what the form sends), or another application's cells
     # (Duplicate). See routes._store_area.
     points: List[PointModel] = []
     upload_token: Optional[str] = Field(None, max_length=32)
-    copy_cells_from: Optional[str] = Field(None, max_length=50)
+    copy_cells_from: Optional[str] = Field(None, max_length=100)
 
 
 class SrImportModel(SpatialRepresentativenessModel):

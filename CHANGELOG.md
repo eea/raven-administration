@@ -4,6 +4,32 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- **Input forms checked against the online AQR3 guide (migration 046).** Every
+  management form's required fields were compared with the online reporting guide
+  and with what the export needs. Raven no longer refuses what the guide allows:
+  - Sampling point → Locations: a current period (no end) and a cleared number can be
+    saved again; both failed (500 and 400).
+  - Stations: Document is optional; it is Raven-internal and never reported.
+  - Sampling points: Time resolution and Unit are required only when the series is
+    reported to the EEA (a sub-hourly or weather series has no AQR3 term).
+  - SRSId: a sampling point's id follows the guide, `SRS_<AssessmentMethodId>_<Metric>_<Year>`
+    without an index; Generate builds that form. Older ids with `_<n>` stay valid.
+  - Widths from the online guide: AssessmentRegimeId, AttainmentId, SRSId,
+    SRSApplicationId and model ids up to 100 characters (was 50), ProcessId 150,
+    StationNationalCode 50, AuthorityAddress 500, DocumentOriginalURL and the GeoTIFF
+    attachments 250. Longer values used to fail with a 500.
+  - Models: ResultEncoding `zone` (one value for the zone, e.g. an objective estimation).
+  - Compliance: an Attainment Index outside 1–99 is a message, not a 500.
+
+  And now requires what the guide requires: a network's Timezone (STA_06), and an
+  authority's Person (AUT_09), which starts as "Not Reported" as the guide asks; the
+  export writes "Not Reported" for older empty rows. Fields that are generated or
+  recalculated are not made required; instead **Data → Dataflow → Before you submit**
+  lists networks without a timezone, reported points without Active From or
+  SamplingPointReferenceId, models without a pollutant, external results without a
+  pollutant or GeoTIFF, regimes without Fixed Measurement Reduction, adjustments
+  without a model, and compliance rows of past years without PollutionLevel (CAM_10)
+  or RelativeUncertaintyValue (CAM_12).
 - **Update from the web page (Docker Compose, opt-in).** "New version available" now
   opens a dialog with what is new and how to update. With the new `updater` container
   turned on (`COMPOSE_PROFILES=updater` and `UPDATER_TOKEN` in `.env`), users with

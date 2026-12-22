@@ -18,7 +18,8 @@ from .models import DocumentModel
 from core.query import DeleteModel
 from core.jwt_ext_custom import jwt_required_with_management_claim
 from core.database import CursorFromPool
-from core.reporting.aqr3.attachments import AttachmentReferenceError, MAX_LENGTH, validate_reference
+from core.reporting.aqr3.attachments import (AttachmentReferenceError, DOC_06_MAX_LENGTH,
+                                            MAX_LENGTH, validate_reference)
 from core.reporting.aqr3.document_ids import data_table_code, document_type_code
 
 documents_endpoint = Blueprint("documents", __name__)
@@ -214,9 +215,9 @@ def upload_file(document_id):
 
     token = secrets.token_hex(16)
     url = f"{_public_base_url()}{PUBLIC_PATH}{token}.pdf"
-    if len(url) > MAX_LENGTH:
+    if len(url) > DOC_06_MAX_LENGTH:
         raise BadRequest(
-            f"The public URL would be {len(url)} characters; DOC_06 allows {MAX_LENGTH}. "
+            f"The public URL would be {len(url)} characters; DOC_06 allows {DOC_06_MAX_LENGTH}. "
             f"Set PUBLIC_BASE_URL to a shorter address.")
 
     with CursorFromPool() as cursor:

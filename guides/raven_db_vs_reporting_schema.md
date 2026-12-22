@@ -358,7 +358,7 @@ takes the method links from `assessmentdata`. Columns fall into three tiers:
 | AssessmentMQI | `assessment_mqi` | C | level (3 dp) | computed, else stored, else `models.generic_mqi` |
 | CorrectionFlag | `correction_flag` | C | Y/N/X | X for model rows, and for a sampling point whose processes in the year all have equivalence `ref` or `noRef`. Otherwise Y/N is entered; a stored value wins over the derived X. |
 | AttainmentId | `attainment_id` | D (AQR3 key) | text | `ATT_<regime parts>_<ReportingYear>_<attainment_index>`. Built from the regime id with the operator's stored index. |
-| SRSId | `srs_id` | C (linked or entered) | text | Never invented. On recalculation an empty SRSId is linked to an existing area whose id was built from this row's parts (`SRS_<AssessmentMethodId>_<metric>_<year>_<n>`, or `SRS_<ZoneId>_<PollutantId>_<metric>_<year>_<n>` for a model; lowest index). A stored value wins. Matches `spatial_representativeness.srs_id` (no FK; Finish the upgrade flags a dangling one). |
+| SRSId | `srs_id` | C (linked or entered) | text | Never invented. On recalculation an empty SRSId is linked to an existing area whose id was built from this row's parts (`SRS_<AssessmentMethodId>_<metric>_<year>`, or an older `..._<n>`, or `SRS_<ZoneId>_<PollutantId>_<metric>_<year>_<n>` for a model; lowest index). A stored value wins. Matches `spatial_representativeness.srs_id` (no FK; Finish the upgrade flags a dangling one). |
 | PreliminaryReason | `preliminary_reason_id` → `eea_exceedancereason.notation` | C | notation | |
 | Deletion | `deletion` | O | boolean Y/N | AQR3 retraction flag. The guide types it char(1) with `aq/deletion` (Y/N); Raven keeps the boolean. |
 
@@ -378,7 +378,7 @@ AttainmentId, so the recalculation keeps the first and skips the other as
 
 | Table | AQR3 column | Raven source | Transformation | Notes |
 |---|---|---|---|---|
-| SRS | SRSId | `spatial_representativeness.srs_id` | text | Format `SRS_<...>_<n>`. Not unique: one row per application. |
+| SRS | SRSId | `spatial_representativeness.srs_id` | text | Format `SRS_<...>` (`_<n>` index for a model). Not unique: one row per application. |
 | SRS | SRSApplicationId | `srs_application_id` | text | PK. SRI and SRE rows hang off it. |
 | SRS | SRSApplication | `srs_application` → `eea_srapplication.notation` | notation | `spo_sr` or `exc_sr` |
 | SRS | ResultEncoding | `result_encoding_id` → `eea_resultencoding.notation` | notation | |

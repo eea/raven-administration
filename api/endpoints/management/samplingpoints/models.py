@@ -46,8 +46,13 @@ class SamplingPointsModel(RavenBaseModel):
     # since 4.502.12; this model kept demanding a value, so a local component could
     # not be stored without borrowing someone else's code.
     pollutant_id: Optional[int] = None
-    time_resolution_id: str
-    unit_id: str
+    # Required only for a reported series (report_to_eea). Migration 012 made both
+    # columns nullable on purpose: a sub-hourly series has no AQR3 time resolution
+    # term and a weather parameter has no concentration unit, and demanding one
+    # meant picking a wrong term. The measurement export inner-joins both, and the
+    # Dataflow scope check lists reported series without them. See _reported_needs.
+    time_resolution_id: Optional[str] = None
+    unit_id: Optional[str] = None
     station_id: str
     sampling_point_category_id: str
     # Intent, ANDed with the station's own flag. Defaults true so an existing client
@@ -64,6 +69,13 @@ class SamplingPointsModel(RavenBaseModel):
         v = str(v).strip()
         return v or None
 
+    @field_validator('time_resolution_id', 'unit_id', mode='before')
+    @classmethod
+    def _blank_term_is_none(cls, v):
+        if isinstance(v, str) and not v.strip():
+            return None
+        return v
+
     @field_validator('building_distance', 'kerb_distance', 'emission_source_distance', mode='before')
     @classmethod
     def _blank_distance_is_none(cls, v):
@@ -71,6 +83,14 @@ class SamplingPointsModel(RavenBaseModel):
         if isinstance(v, str) and not v.strip():
             return None
         return v
+
+    @model_validator(mode='after')
+    def _reported_needs(self):
+        if self.report_to_eea:
+            for field, label in (('time_resolution_id', 'Time resolution'), ('unit_id', 'Unit')):
+                if getattr(self, field) is None:
+                    raise ValueError(f'{label} is required when the series is reported to the EEA')
+        return self
 
     @model_validator(mode='after')
     def _distances_by_category(self):

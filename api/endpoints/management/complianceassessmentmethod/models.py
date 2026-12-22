@@ -6,6 +6,8 @@ address the row rather than to be rewritten.
 """
 from typing import Optional
 
+from pydantic import Field
+
 from core.base_model import RavenBaseModel
 from core.reporting.aqr3.yesno import YesNoNA
 
@@ -46,7 +48,8 @@ class ComplianceValues(RavenBaseModel):
     # CAM_15's trailing ordering index. NOT NULL with a default of 1 in the database, so
     # the route coerces a cleared field back to 1 rather than writing NULL. Raising it
     # splits one assessment regime into more than one compliance situation.
-    attainment_index: Optional[int] = None
+    # 1-99 is the table's CHECK; validated here so it is a 400 with a message, not a 500.
+    attainment_index: Optional[int] = Field(None, ge=1, le=99)
     deletion: Optional[bool] = None
 
     def __getitem__(self, key):

@@ -54,12 +54,16 @@ const timezoneMissing = computed(
     !!scope.value?.settings?.timezone_missing &&
     !upgrade.value?.tasks?.some((t) => t.id === "settings-incomplete")
 );
+// Fields AQR3 needs that the forms leave optional (generated, recalculated, or
+// filled in before 4.502.46): each {id, count, ids, more, title, why, where}.
+const metadataWarnings = computed(() => scope.value?.metadata ?? []);
 const scopeIssues = computed(
   () =>
     notExported.value ||
     timezoneMissing.value ||
     badVocabulary.value.length > 0 ||
-    orphanedAdjustments.value.length > 0
+    orphanedAdjustments.value.length > 0 ||
+    metadataWarnings.value.length > 0
 );
 // Result of the last "Check column widths" for the selected year.
 const widths = ref(null);
@@ -291,6 +295,11 @@ const downloadAll = async () => {
           at an AttainmentId that no compliance row has: {{ orphanedAttainments.join(", ") }}.
           Recalculate compliance, or pick the attainment again on
           <strong>Management &rarr; Pollution Level Adjustment</strong>.
+        </div>
+        <div v-for="w in metadataWarnings" :key="w.id" class="text-nord3 mt-1">
+          {{ w.count }} {{ w.title }}<span v-if="w.ids.length">:
+            {{ w.ids.join(", ") }}<span v-if="w.more"> and {{ w.more }} more</span></span>.
+          {{ w.why }} Fix in <strong>{{ w.where }}</strong>.
         </div>
       </div>
 

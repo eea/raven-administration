@@ -487,13 +487,13 @@ create table if not exists documents
         references eea_documentobject
             on update cascade,
     documentattachment varchar(100),
-    document_original_url varchar(100),
+    document_original_url varchar(250),
     created_at         timestamp default CURRENT_TIMESTAMP
 );
 
 comment on table documents is 'v4.8.0 centralized document references for RN3 reporting';
 comment on column documents.documentattachment is 'AQR3 DOC_05 DocumentAttachment. The filename of the PDF; for a file uploaded to Raven (document_files), the name it was uploaded with. varchar(100) per the guide.';
-comment on column documents.document_original_url is 'AQR3 DOC_06 DocumentOriginalURL. Where the document is published: a URL the user gives, or the permanent public URL Raven serves an uploaded PDF at (/api/public/documents/<token>.pdf). varchar(100) per the guide; the API refuses longer values rather than truncating.';
+comment on column documents.document_original_url is 'AQR3 DOC_06 DocumentOriginalURL. Where the document is published: a URL the user gives, or the permanent public URL Raven serves an uploaded PDF at (/api/public/documents/<token>.pdf). varchar(250) per the online guide; the API refuses longer values rather than truncating.';
 
 create index if not exists idx_documents_datatable
     on documents (datatable_id);
@@ -605,7 +605,7 @@ create table if not exists authorities
     email                 varchar(255) not null,
     authority_name        varchar(255) not null,
     authority_url         varchar(255),
-    authority_address     varchar(255),
+    authority_address     varchar(500),
     authority_instance_id varchar(100)
         references eea_authorityinstance
             on update cascade,
@@ -688,7 +688,7 @@ create table if not exists stations
     -- no EEA identifier applies; such stations are excluded from AQR3 exports.
     station_eoi_code       varchar(20),
     name                   varchar(255)   not null,
-    station_national_code  varchar(20),
+    station_national_code  varchar(50),
     latitude               numeric(10, 7) not null,
     longitude              numeric(10, 7) not null,
     altitude               numeric(6, 1),
@@ -840,7 +840,7 @@ create index if not exists idx_spl_sp_begin
 
 create table if not exists processes
 (
-    id                                    varchar(100) not null,
+    id                                    varchar(150) not null,
     process_activity_begin                timestamp    not null,
     process_activity_end                  timestamp,
     measurement_type_id                   varchar(100)
@@ -1359,14 +1359,14 @@ comment on column assessment_regimes.pollutant_id is 'FK to eea_pollutants.id (n
 -- the old shape, keyed on the SRSId, which allowed one application per area.
 create table if not exists spatial_representativeness
 (
-    srs_application_id                      varchar(50)  not null primary key,
+    srs_application_id                      varchar(100) not null primary key,
     srs_application                         varchar(100),
     representativeness_assessment_method_id varchar(255),
     result_encoding_id                      varchar(100)
         references eea_resultencoding
             on update cascade,
     created_at                              timestamp default CURRENT_TIMESTAMP,
-    srs_id                                  varchar(50)  not null,
+    srs_id                                  varchar(100) not null,
     constraint spatial_representativeness_srs_id_application_key
         unique (srs_id, srs_application)
 );
@@ -1381,7 +1381,7 @@ comment on column spatial_representativeness.representativeness_assessment_metho
 create table if not exists srs_inline
 (
     id                 serial primary key,
-    srs_application_id varchar(50)
+    srs_application_id varchar(100)
         constraint srs_inline_srs_application_id_fkey references spatial_representativeness
             on update cascade on delete cascade,
     x                  bigint,
@@ -1400,17 +1400,17 @@ create index if not exists idx_srs_inline_sr
 
 create table if not exists srs_external
 (
-    srs_application_id varchar(50) not null
+    srs_application_id varchar(100) not null
         constraint srs_external_srs_application_id_fkey references spatial_representativeness
             on update cascade on delete cascade,
     spatial_resolution integer,
-    geotiff_attachment varchar(100),
+    geotiff_attachment varchar(250),
     primary key (srs_application_id)
 );
 
 comment on table srs_external is 'AQR3 SRE. SR area supplied as an attached GEOTIFF instead of inline grid cells.';
 comment on column srs_external.srs_application_id is 'AQR3 SRE_02 SRSApplicationId';
-comment on column srs_external.geotiff_attachment is 'AQR3 SRE_04 GeoTiffAttachment. The filename of the GeoTIFF uploaded to Reportnet3; varchar(100) per the guide.';
+comment on column srs_external.geotiff_attachment is 'AQR3 SRE_04 GeoTiffAttachment. The filename of the GeoTIFF uploaded to Reportnet3; varchar(250) per the online guide.';
 
 create table if not exists srs_uploads
 (
@@ -1792,12 +1792,12 @@ create table if not exists moe_result_external
             on update cascade,
     spatial_resolution          integer,
     result_time                 timestamp,
-    geotiff_attachment          varchar(100),
+    geotiff_attachment          varchar(250),
     primary key (assessment_method_id, start_time, data_aggregation_process_id)
 );
 
 comment on table moe_result_external is 'AQR3 MRE MOEResultExternal. Gridded model results supplied as an attached GEOTIFF.';
-comment on column moe_result_external.geotiff_attachment is 'AQR3 MRE_11 GeoTiffAttachment. The filename of the GeoTIFF uploaded to Reportnet3; varchar(100) per the guide.';
+comment on column moe_result_external.geotiff_attachment is 'AQR3 MRE_11 GeoTiffAttachment. The filename of the GeoTIFF uploaded to Reportnet3; varchar(250) per the online guide.';
 
 -- ---------------------------------------------------------------------------
 -- Pollution level adjustment (AQR3 ADJ)
@@ -2843,5 +2843,7 @@ values ('4.502.11', 'baseline: schema.sql embodies migrations 001-011'),
                     'and the trigger that keeps them (migration 043)'),
        ('4.502.44', 'baseline: schema.sql declares observations_pnsd, eea_pnsdinversion and '
                     'sampling_points.pnsd_inversion_id (migration 044)'),
-       ('4.502.45', 'baseline: schema.sql declares import_log (migration 045)')
+       ('4.502.45', 'baseline: schema.sql declares import_log (migration 045)'),
+       ('4.502.46', 'baseline: schema.sql declares the online AQR3 guide widths and data.sql '
+                    'seeds ResultEncoding zone (migration 046)')
 on conflict (version) do nothing;

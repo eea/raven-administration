@@ -490,6 +490,7 @@ INSERT INTO public.eea_administrativelevels (id, label, notation, uri) VALUES ('
 -- AQR3 v5.02 new vocabularies (see sql/migrations/002_aqr3_v502_renames.sql)
 INSERT INTO public.eea_resultencoding (id, label, notation, uri) VALUES ('inline', 'Inline (grid cells in the CSV)', 'inline', 'http://dd.eionet.europa.eu/vocabulary/aq/resultencoding/inline') ON CONFLICT DO NOTHING;
 INSERT INTO public.eea_resultencoding (id, label, notation, uri) VALUES ('external', 'External (attached GEOTIFF)', 'external', 'http://dd.eionet.europa.eu/vocabulary/aq/resultencoding/external') ON CONFLICT DO NOTHING;
+INSERT INTO public.eea_resultencoding (id, label, notation, uri) VALUES ('zone', 'Zone (one value for the zone)', 'zone', 'http://dd.eionet.europa.eu/vocabulary/aq/resultencoding/zone') ON CONFLICT DO NOTHING;
 
 INSERT INTO public.eea_modelapplication (id, label, notation, uri) VALUES ('adjustment', 'Natural source adjustment', 'adjustment', 'http://dd.eionet.europa.eu/vocabulary/aq/modelapplication/adjustment') ON CONFLICT DO NOTHING;
 INSERT INTO public.eea_modelapplication (id, label, notation, uri) VALUES ('airqualityconcentrations', 'air quality concentrations', 'airqualityconcentrations', 'http://dd.eionet.europa.eu/vocabulary/aq/modelapplication/airqualityconcentrations') ON CONFLICT DO NOTHING;

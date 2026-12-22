@@ -60,7 +60,7 @@ const pageOptions = (lookups) => {
         type: "text",
         label: "Original URL",
         prop: "document_original_url",
-        placeholder: "str: where the document is published (max 100 chars)",
+        placeholder: "str: where the document is published (max 250 chars)",
         required: false,
         default: null,
         enableInEdit: true,

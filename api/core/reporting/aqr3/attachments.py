@@ -10,8 +10,8 @@ Kept in one module because the same two rules apply to all three, and a rule
 enforced in one route and forgotten in another is how a reference Reportnet3
 rejects reaches a submission:
 
-  * at most 100 characters, the width the guide declares (and, since migration
-    011, the width of the column);
+  * at most the width the online guide declares: 100 characters for DOC_05,
+    250 for the two GeoTiffAttachments (100 until migration 046);
   * an extension appropriate to the attribute — the guide says "Attached PDF."
     for DOC_05 and "Attached GEOTIFF." for the other two.
 
@@ -25,7 +25,12 @@ filename only.
 """
 import re
 
+# DOC_05's width. The GeoTIFF references are wider; see MAX_LENGTHS.
 MAX_LENGTH = 100
+MAX_LENGTHS = {'DOC_05': 100, 'MRE_11': 250, 'SRE_04': 250}
+
+# DOC_06 DocumentOriginalURL, a plain string column (not an attachment).
+DOC_06_MAX_LENGTH = 250
 
 # attribute code -> (permitted extensions, what the guide calls it)
 KINDS = {
@@ -52,11 +57,12 @@ def validate_reference(kind, value):
         return value
 
     extensions, label = KINDS[kind]
+    limit = MAX_LENGTHS[kind]
 
-    if len(value) > MAX_LENGTH:
+    if len(value) > limit:
         raise AttachmentReferenceError(
             f'{kind}: the attachment reference is {len(value)} characters; Reportnet3 allows '
-            f'at most {MAX_LENGTH}. Rename the file before uploading it.')
+            f'at most {limit}. Rename the file before uploading it.')
 
     if _PATH_SEPARATOR.search(value):
         raise AttachmentReferenceError(

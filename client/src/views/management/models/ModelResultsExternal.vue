@@ -191,7 +191,7 @@ watch(() => props.show, (visible) => {
         <div class="col-span-2">
           <label class="block text-xs font-semibold text-nord3 mb-1">GeoTIFF file name</label>
           <input type="text" v-model="form.geotiff_attachment" class="input w-full text-sm"
-                 placeholder="e.g. pm10_2024_NO.tif — max 100 chars, .tif or .tiff" />
+                 placeholder="e.g. pm10_2024_NO.tif — max 250 chars, .tif or .tiff" />
           <p class="text-[11px] text-nord3 mt-0.5">
             The name of the file you upload to Reportnet 3; raven does not store the raster.
           </p>

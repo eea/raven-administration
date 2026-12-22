@@ -1,7 +1,7 @@
 """Whether an SRSId names something that exists, not only whether it has the right shape.
 
-AQR3 SRS_02 is SRS_<AssessmentMethodId>_<ReportingMetric>_<ReportingYear>_<n> for an
-area around a sampling point, and SRS_<ZoneId>_<PollutantId>_<ReportingMetric>_
+AQR3 SRS_02 is SRS_<AssessmentMethodId>_<ReportingMetric>_<ReportingYear> for an
+area around a sampling point (an older _<n> suffix is still accepted), and SRS_<ZoneId>_<PollutantId>_<ReportingMetric>_
 <ReportingYear>_<n> for an area a model defined. `is_valid_identifier` checks only the
 shape, so `SRS_TEST_SPO_VLT_PM10_aMean_2025_1` passed it although TEST_SPO_VLT_PM10 is
 no assessment method (found in the Malta review, 4.502.45.2). The editor, the
@@ -44,7 +44,12 @@ def srs_id_problem(srs_id, refs: SrsReferences):
     if not is_valid_identifier('SRSId', srs_id):
         return WRONG_FORMAT
     # SRS_ is the prefix; metric, year and index carry no separator, the subject may.
-    subject, metric, _year, _index = srs_id[len('SRS' + SEP):].rsplit(SEP, 3)
+    # The index is optional (none in the guide's sampling point format); a year has
+    # four digits and an index at most two, so the last part tells which.
+    rest = srs_id[len('SRS' + SEP):]
+    if len(rest.rsplit(SEP, 1)[1]) <= 2:
+        rest = rest.rsplit(SEP, 1)[0]
+    subject, metric, _year = rest.rsplit(SEP, 2)
     if metric not in refs.metrics:
         return UNKNOWN_METRIC
     if subject in refs.sampling_points:

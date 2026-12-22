@@ -36,12 +36,13 @@ from typing import Optional
 
 SEP = '_'
 
-# Reportnet3 identifier column widths (varchar(50) for the regime/attainment ids,
-# varchar(32) for SamplingPointReferenceId).
-# SPP_02 ProcessId is varchar(150) in the guide, but processes.id is varchar(100), so
-# the column is the binding limit.
-MAX_LEN = {'ARE': 50, 'ATT': 50, 'SCE': 50, 'PLA': 50, 'SPOref': 32, 'MOD': 50, 'OBE': 50,
-           'SPP': 100, 'SRS': 50, 'SPO': 50}
+# Identifier widths from the online AQR3 v5.02 guide (see core/reporting/aqr3/widths.py):
+# varchar(100) for AssessmentRegimeId, AttainmentId, SRSId and AssessmentMethodId
+# (SPO, MOD, OBE), varchar(150) for ProcessId, varchar(32) for SamplingPointReferenceId.
+# These were 50 until 4.502.46, taken from the older xlsx; migration 046 widened the
+# columns to match. ScenarioId and PlanId live in raven-plan-program; kept at 50.
+MAX_LEN = {'ARE': 100, 'ATT': 100, 'SCE': 50, 'PLA': 50, 'SPOref': 32, 'MOD': 100, 'OBE': 100,
+           'SPP': 150, 'SRS': 100, 'SPO': 100}
 
 # SRSId's ordering index, like the other fully mandatory ones: max length 2.
 SRS_INDEX_MAX = 99
@@ -287,7 +288,7 @@ class EEAIDGenerator:
         if len(identifier) > MAX_LEN['SPO']:
             raise IdentifierError(
                 f'AssessmentMethodId {identifier!r} exceeds {MAX_LEN["SPO"]} characters '
-                f'(SPO_02 is varchar(50))')
+                f'(SPO_02 is varchar({MAX_LEN["SPO"]}))')
         return identifier
 
     @staticmethod
@@ -315,25 +316,24 @@ class EEAIDGenerator:
 
         >>> EEAIDGenerator.generate_srs_id('ZON_DU000A_0005', 'aMean', 2024, 1)
         'SRS_ZON_DU000A_0005_aMean_2024_1'
-        >>> EEAIDGenerator.generate_srs_id('SPO_DUST0003_0008_100', 'aMean', 2024)
-        'SRS_SPO_DUST0003_0008_100_aMean_2024_1'
+        >>> EEAIDGenerator.generate_srs_id('SPO_DUST0003_0008_100', 'aMean', 2024, None)
+        'SRS_SPO_DUST0003_0008_100_aMean_2024'
         """
         if subject is None or str(subject).strip() == '':
             raise IdentifierError('A ZoneId and PollutantId, or a sampling point, is '
                                   'required to build the SRSId')
-        try:
-            idx = int(index)
-        except (TypeError, ValueError):
-            raise IdentifierError(f'SRSId index {index!r} is not a number')
-        if not 1 <= idx <= SRS_INDEX_MAX:
-            raise IdentifierError(f'SRSId index {idx} is outside 1-{SRS_INDEX_MAX}')
-        identifier = SEP.join([
-            'SRS',
-            str(subject).strip(),
-            _part(reporting_metric, 'ReportingMetric'),
-            str(int(reporting_year)),
-            str(idx),
-        ])
+        parts = ['SRS', str(subject).strip(), _part(reporting_metric, 'ReportingMetric'),
+                 str(int(reporting_year))]
+        # The guide's sampling point format has no ordering index; the model one has.
+        if index is not None:
+            try:
+                idx = int(index)
+            except (TypeError, ValueError):
+                raise IdentifierError(f'SRSId index {index!r} is not a number')
+            if not 1 <= idx <= SRS_INDEX_MAX:
+                raise IdentifierError(f'SRSId index {idx} is outside 1-{SRS_INDEX_MAX}')
+            parts.append(str(idx))
+        identifier = SEP.join(parts)
         if len(identifier) > MAX_LEN['SRS']:
             raise IdentifierError(
                 f'SRSId {identifier!r} is {len(identifier)} characters; SRS_02 is '
@@ -411,7 +411,7 @@ class EEAIDGenerator:
         if len(identifier) > MAX_LEN['SPP']:
             raise IdentifierError(
                 f'ProcessId {identifier!r} exceeds {MAX_LEN["SPP"]} characters '
-                f'(processes.id is varchar(100); SPP_02 itself allows 150)')
+                f'(SPP_02 is varchar({MAX_LEN["SPP"]}))')
         return identifier
 
 
@@ -443,9 +443,14 @@ PATTERNS = {
         re.compile(rf'^SPOref_(?P<station>{_CODE})_(?P<pollutant>\d{{4}})_(?P<idx>\d{{1,2}})$'),
     'SRSId':
         # One pattern for both shapes: the subject (ZoneId_PollutantId for a model,
-        # the AssessmentMethodId for a sampling point) is free, the tail is not.
+        # the AssessmentMethodId for a sampling point) is free, the tail is not. The
+        # guide's Identifiers page gives SRS_<SamplingPointId>_<ReportingMetric>_
+        # <ReportingYear> for a sampling point -- no index -- and adds _<Index> for a
+        # model. The index stays optional for both, so ids Raven generated with one
+        # before 4.502.46 remain valid. A year is 4 digits and an index at most 2, so
+        # the tail is never ambiguous.
         re.compile(rf'^SRS_(?P<subject>.+?)_(?P<metric>{_CODE})_(?P<year>{_YEAR})'
-                   rf'_(?P<idx>\d{{1,2}})$'),
+                   rf'(?:_(?P<idx>\d{{1,2}}))?$'),
     'PlanId':
         re.compile(r'^PLA_.+$'),
     'ModelAssessmentMethodId':

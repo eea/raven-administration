@@ -34,9 +34,9 @@ const pageOptions = (lookups) => ({
     { type: "lookup", label: "Area", prop: "station_area", prop_id: "station_area_id", lookup: "areaclassifications", required: true, default: null, enableInEdit: true, showInGrid: true },
     { type: "lookup", label: "Network", prop: "network", prop_id: "network_id", lookup: "networks", required: true, default: null, enableInEdit: true, showInGrid: true },
     { type: "lookup", label: "Supersite", prop_id: "supersite", prop: "supersite", lookup: "yes_no_na", placeholder: "SPL_08: Y, N or Not applicable", required: true, default: "N", enableInEdit: true, showInGrid: true, val_func: (r) => yesNoNaLabel(r.supersite) },
-    { type: "lookup", label: "Document", prop: "document", prop_id: "document_id", lookup: "documents", required: true, default: null, enableInEdit: true, showInGrid: false },
 
     // OPTIONAL
+    { type: "lookup", label: "Document", prop: "document", prop_id: "document_id", lookup: "documents", required: false, default: null, enableInEdit: true, showInGrid: false },
     // Both of these were required until 4.502.22. An EoI code is assigned by EIONET,
     // so a site outside the reporting obligation has none, and demanding one here was
     // why 66 of 174 stations on the development database carry an invented code.

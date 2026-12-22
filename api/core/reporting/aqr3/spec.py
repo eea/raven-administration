@@ -214,7 +214,9 @@ AUT = TableSpec(
                a.authority_name,
                a.authority_url,
                a.authority_address,
-               a.person_name,
+               -- AUT_09 "has to be filled in"; 'Not Reported' is the guide's value
+               -- for a row without a contact person (rows saved before 4.502.46).
+               COALESCE(NULLIF(a.person_name, ''), 'Not Reported') AS person_name,
                ast.notation              AS authority_status
         FROM authorities a
         LEFT JOIN eea_authorityobject   ar  ON a.authority_role_id     = ar.id
