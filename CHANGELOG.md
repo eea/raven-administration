@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- **Docker upgrade rebuilds the client.** The `api` container only built the Vue client
+  when the `client-dist` volume was empty, so after `docker compose up -d --build` the old
+  client was served against the new API unless the manual rebuild step was run. The
+  entrypoint now records the version the client was built from and rebuilds when it
+  differs from the image's `VERSION`.
 - **Sampling point distances required only where they apply.** Building, Kerb and
   Emission source distance were required for every sampling point, so a background
   point could not be saved without a distance to an emission source it does not have

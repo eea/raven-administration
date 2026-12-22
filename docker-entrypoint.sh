@@ -1,11 +1,20 @@
 #!/bin/sh
 set -e
 
-# Build the Vue frontend on first run (populates the shared client-dist volume).
-# Check for dist/assets/ — a Vite-specific directory, not the nginx default index.html.
-if [ ! -d /app/client/dist/assets ]; then
-    echo "[raven] Building Vue frontend (dist volume is empty)..."
+# Build the Vue frontend into the shared client-dist volume when it is empty, or
+# when it was built by another version. The volume outlives the image, so without
+# the version check an upgrade (`docker compose up -d --build`) kept serving the
+# old client against the new API. The marker records which VERSION the files were
+# built from. Check for dist/assets/ — a Vite-specific directory, not the nginx
+# default index.html.
+DIST=/app/client/dist
+MARKER="$DIST/.raven-version"
+WANT=$(cat /app/VERSION 2>/dev/null || echo unknown)
+HAVE=$(cat "$MARKER" 2>/dev/null || echo none)
+if [ ! -d "$DIST/assets" ] || [ "$WANT" != "$HAVE" ]; then
+    echo "[raven] Building Vue frontend (dist volume: $HAVE, image: $WANT)..."
     (cd /app/client && npm run build)
+    echo "$WANT" > "$MARKER"
     echo "[raven] Frontend build complete."
 fi
 

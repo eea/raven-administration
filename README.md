@@ -126,12 +126,13 @@ public `https://` address so links to uploaded document PDFs use it.
 ```bash
 git pull
 docker compose up -d --build
-docker compose exec api sh -c "cd /app/client && npm run build"
 ```
 
-`up --build` rebuilds the images and applies new migrations. The third line is needed
-because the client is only built automatically when the `client-dist` volume is empty: without
-it, the old client keeps being served. Then reload the browser.
+`up --build` rebuilds the images. When the `api` container starts it applies new migrations
+and, if the `client-dist` volume holds a client built by another version (or none), rebuilds
+the client into it; this takes a minute, and the log shows `[raven] Building Vue frontend`.
+Then reload the browser. To force a rebuild by hand:
+`docker compose exec api sh -c "cd /app/client && npm run build"`.
 
 Take a database backup before upgrading: migrations change data, and they are not rolled back.
 
