@@ -23,6 +23,7 @@ import IconNewVersion from "~icons/tabler/cloud-download";
 import IconCollapse from "~icons/tabler/layout-sidebar-left-collapse";
 import IconExpand from "~icons/tabler/layout-sidebar-left-expand";
 import BrandLogo from "./BrandLogo.vue";
+import UpdateDialog from "./UpdateDialog.vue";
 import IconPalette from "~icons/tabler/palette";
 import { PALETTES, palette, applyPalette, site } from "../helpers/palette";
 
@@ -150,9 +151,9 @@ onMounted(() => document.addEventListener("pointerdown", onDocPointer));
 onUnmounted(() => document.removeEventListener("pointerdown", onDocPointer));
 
 // ── footer ──────────────────────────────────────────────────────────────────
-const goto_git_changelog = () => {
-  window.open("https://github.com/eea/raven-administration/blob/master/CHANGELOG.md", "_blank");
-};
+// "New version available": what is new, and how to update (from here when the opt-in
+// updater container runs, otherwise the manual commands).
+const showUpdate = ref(false);
 
 const signout = async () => {
   Auth.signout();
@@ -236,7 +237,7 @@ defineExpose({ focusFilter: () => filterInput.value?.focus() });
         <IconPlugin class="shrink-0" />
         <span v-if="!rail" class="truncate">Server restart required</span>
       </button>
-      <button v-if="!version.isLatest" class="alert alert-danger" :class="rail && 'alert-rail'" title="New version available" @click="goto_git_changelog">
+      <button v-if="!version.isLatest" class="alert alert-danger" :class="rail && 'alert-rail'" title="New version available" @click="showUpdate = true">
         <IconNewVersion class="shrink-0" />
         <span v-if="!rail" class="truncate">New version available</span>
       </button>
@@ -411,6 +412,12 @@ defineExpose({ focusFilter: () => filterInput.value?.focus() });
         </div>
       </div>
     </Transition>
+  </Teleport>
+  <Teleport to="body">
+    <!-- Popup is absolute: this fixed layer gives it the viewport, above the sidebar. -->
+    <div v-if="showUpdate" class="fixed inset-0 z-[700]">
+      <UpdateDialog :show="showUpdate" :version="version" @close="showUpdate = false" />
+    </div>
   </Teleport>
 </template>
 

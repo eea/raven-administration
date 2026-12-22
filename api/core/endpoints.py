@@ -158,3 +158,7 @@ class Endpoints:
         # PLUGIN MANAGER
         from endpoints.misc.plugins.routes import plugins_manager_endpoint
         app.register_blueprint(plugins_manager_endpoint)
+
+        # UPDATE FROM THE WEB PAGE (opt-in updater container)
+        from endpoints.misc.update.routes import update_endpoint
+        app.register_blueprint(update_endpoint)

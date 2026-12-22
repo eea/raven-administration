@@ -11,6 +11,7 @@ services:
     environment:
       - RFILES_DIR=/app/rfiles
       - R_API_URL=http://rnotebook:8888
+      - UPDATER_URL=http://updater:8080
     ports:
       - ${API_PORT:-5000}:5000
     volumes:
@@ -66,6 +67,23 @@ services:
   #   ports:
   #     - ${R_PORT:-8888}:${R_PORT:-8888}
   #   restart: always
+  # Opt-in: updates Raven from the web page (menu button "New version available"
+  # -> Update now). Off unless COMPOSE_PROFILES=updater and UPDATER_TOKEN are set in
+  # .env; see "Updating from the web page" in the README. It has the Docker socket,
+  # which is root on the host, so it publishes no port and requires the token.
+  updater:
+    profiles: ["updater"]
+    build:
+      context: .
+      dockerfile: Dockerfile.updater
+    image: ${CONTAINER_NAME_UPDATER:-raven-updater}
+    container_name: ${CONTAINER_NAME_UPDATER:-raven-updater}
+    environment:
+      - UPDATER_TOKEN=${UPDATER_TOKEN:-}
+    volumes:
+      - .:/repo
+      - /var/run/docker.sock:/var/run/docker.sock
+    restart: always
   cron:
     build:
       context: .

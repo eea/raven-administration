@@ -22,9 +22,9 @@ const Version = {
     try {
       result = await Get("/api/version");
       const compared = Version.compare(result.latest, result.current);
-      return { current: result.current, isLatest: compared != 1 };
+      return { current: result.current, latest: result.latest, isLatest: compared != 1 };
     } catch (error) {
-      return { current: result?.current, isLatest: true };
+      return { current: result?.current, latest: result?.latest, isLatest: true };
     }
   }
 };

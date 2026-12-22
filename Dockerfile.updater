@@ -1,0 +1,8 @@
+# Opt-in updater (compose profile "updater"): see updater/updater.py.
+# docker:cli brings the docker CLI with the compose plugin, and git.
+FROM docker:27-cli
+RUN apk add --no-cache python3 git \
+ && git config --system --add safe.directory /repo
+COPY updater/updater.py /updater.py
+EXPOSE 8080
+CMD ["python3", "-u", "/updater.py"]

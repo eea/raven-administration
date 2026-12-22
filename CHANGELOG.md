@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- **Update from the web page (Docker Compose, opt-in).** "New version available" now
+  opens a dialog with what is new and how to update. With the new `updater` container
+  turned on (`COMPOSE_PROFILES=updater` and `UPDATER_TOKEN` in `.env`), users with
+  Management and All networks get **Update now**: it fast-forwards the checkout to the
+  release tag and runs `docker compose up -d --build`, shows the log, and reloads the
+  page when the new version is up. The updater has the Docker socket, so it is off by
+  default, publishes no port and only obeys the api. See "Updating from the web page"
+  in the README.
 - **Edit forms say why Save is disabled.** The Save button was disabled without saying
   why. The edit/create form now shows "Fill in the required fields: …" next to it (also
   as the button's hover text). Empty required fields are outlined in red, right away

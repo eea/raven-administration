@@ -136,6 +136,31 @@ Then reload the browser. To force a rebuild by hand:
 
 Take a database backup before upgrading: migrations change data, and they are not rolled back.
 
+### Updating from the web page
+
+When a new release is out, the menu shows **New version available**. Clicking it shows what is
+new and the commands above. A Docker Compose installation can also update from there with an
+**Update now** button, by turning on the optional `updater` container. In `.env`:
+
+```bash
+COMPOSE_PROFILES=updater
+UPDATER_TOKEN=<a long random string>   # python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+Then `docker compose up -d --build` once. Users with **Management** and **All networks** now
+get the button. It runs the same steps as above: `git fetch`, fast-forward the checkout to the
+new release tag (`git merge --ff-only`; a detached checkout is checked out at the tag), then
+`docker compose up -d --build` for every service but the updater. Raven is unavailable for a
+few minutes, and the page reloads when the new version answers. A failed step leaves the
+running version in place and shows the log.
+
+Know what you turn on: the updater has the Docker socket, which is root on the host, and write
+access to the raven-admin folder. It publishes no port, only the `api` container can reach it,
+and only with `UPDATER_TOKEN`; it accepts nothing but a release tag newer than the installed
+one. Local changes to tracked files that conflict with the update make it stop with Git's
+message. The updater itself is not rebuilt by an update; after an update that changes
+`updater/` run `docker compose up -d --build updater`.
+
 ### Data that lives outside the database
 
 | Where                          | What                          | Kept when the container is recreated? |
