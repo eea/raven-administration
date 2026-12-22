@@ -141,7 +141,7 @@ Take a database backup before upgrading: migrations change data, and they are no
 | Where                          | What                          | Kept when the container is recreated? |
 |--------------------------------|-------------------------------|---------------------------------------|
 | Volume `rfiles-data`           | Saved R Notebook scripts      | Yes                                   |
-| Volume `client-dist`           | Built client                  | Yes (rebuild it after an upgrade)     |
+| Volume `client-dist`           | Built client                  | Yes (rebuilt automatically on upgrade) |
 | `/app/api/plugins` in `api`    | Plugins installed from the Plugin Manager | **No**. Mount a volume there to keep them, for example `- raven-plugins:/app/api/plugins` under `api.volumes` and `raven-plugins:` under `volumes`. |
 
 Everything else (data, metadata, users, plugin settings in `plugin_registry`) is in PostgreSQL.
