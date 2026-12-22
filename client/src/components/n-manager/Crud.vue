@@ -18,10 +18,14 @@ const props = defineProps({
 const emit = defineEmits(["close", "save"]);
 
 const obj = ref({});
+// Set when the user clicks the disabled Save: from then on (and always when editing an
+// existing record) the empty required fields are outlined.
+const triedSave = ref(false);
 
 watch(
   () => props.show,
   () => {
+    triedSave.value = false;
     if (!props.selectedValue) {
       obj.value = props.options.properties.reduce((a, v) => ({ ...a, [v.prop]: v.default }), {});
     } else {
@@ -78,24 +82,20 @@ const title = computed(() => {
   return props.isEdit ? `Edit ${entityName}` : `Create ${entityName}`;
 });
 
-const isFormValid = computed(() => {
-  return cmp_required_properties.value.every((p) => {
-    const value = obj.value[p.prop] ?? obj.value[p.prop_id];
+// A checkbox is never missing (unchecked is a value); 0 is a valid number.
+const isMissing = (p) => {
+  if (p.type === "checkbox") return false;
+  const value = obj.value[p.prop] ?? obj.value[p.prop_id];
+  return value === null || value === undefined || value === "";
+};
 
-    // For checkboxes, undefined/false/true are all valid (undefined = unchecked)
-    if (p.type === "checkbox") {
-      return true;
-    }
+// Required fields still empty, by label: the Save button says which.
+const missingRequired = computed(() => cmp_required_properties.value.filter(isMissing).map((p) => p.label));
 
-    // For numbers, 0 is valid (check string "0" too since input returns string)
-    if (p.type === "number") {
-      return value !== null && value !== undefined && value !== "";
-    }
+const isFormValid = computed(() => missingRequired.value.length === 0);
 
-    // For other types, check if not empty
-    return value !== null && value !== undefined && value !== "";
-  });
-});
+const showMissing = computed(() => props.isEdit || triedSave.value);
+const missingText = computed(() => "Fill in the required fields: " + missingRequired.value.join(", "));
 </script>
 
 <template>
@@ -112,7 +112,7 @@ const isFormValid = computed(() => {
               <input class="input w-full" v-model="obj[p.prop]" :disabled="true" />
             </div>
 
-            <div v-else>
+            <div v-else :class="{ 'crud-missing': showMissing && isMissing(p) }">
               <div v-if="p.type == 'text' || p.type == 'number'">
                 <FieldLabel class="font-bold" :label="p.label" :help="p.help" :help-href="p.helpHref" />
                 <input :type="p.type" class="input w-full" v-model="obj[p.prop]" :placeholder="p.placeholder" />
@@ -185,11 +185,20 @@ const isFormValid = computed(() => {
 
     <!-- Footer Section (Always Visible) -->
     <div class="border-t border-gray-300 mt-4"></div>
-    <div class="flex justify-end pt-2 gap-4">
-      <button class="button" @click="handleSave" :disabled="!isFormValid">Save</button>
+    <div class="flex justify-end items-center pt-2 gap-4">
+      <span v-if="!isFormValid" class="text-sm text-nord3 mr-auto">{{ missingText }}</span>
+      <!-- A disabled button gets no mouse events, so the hover text and the click that
+           outlines the empty fields sit on a wrapper. -->
+      <span :title="isFormValid ? '' : missingText" @click="triedSave = !isFormValid || triedSave">
+        <button class="button" @click="handleSave" :disabled="!isFormValid">Save</button>
+      </span>
       <button class="button" @click="handleClose">Cancel</button>
     </div>
   </popup>
 </template>
 
-<style></style>
+<style>
+.crud-missing :is(input, select, textarea) {
+  border-color: var(--color-nord11);
+}
+</style>

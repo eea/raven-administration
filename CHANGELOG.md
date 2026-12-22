@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- **Edit forms say why Save is disabled.** The Save button was disabled without saying
+  why. The edit/create form now shows "Fill in the required fields: …" next to it (also
+  as the button's hover text). Empty required fields are outlined in red, right away
+  when editing an existing record and after a click on Save when creating one.
 - **Docker upgrade rebuilds the client.** The `api` container only built the Vue client
   when the `client-dist` volume was empty, so after `docker compose up -d --build` the old
   client was served against the new API unless the manual rebuild step was run. The
