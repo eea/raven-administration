@@ -168,6 +168,12 @@ watch(() => props.show, (visible) => {
             <option :value="null">— {{ fallback('station_area') }} —</option>
             <option v-for="o in lookups.station_areas" :key="o.value" :value="o.value">{{ o.label }}</option>
           </select>
+          <!-- SPL_05 remark: a change of station area closes the sampling points
+               and declares a new station, rather than a period override. -->
+          <p v-if="form.station_area_id" class="text-xs text-nord12 mt-1">
+            AQR3 expects a changed station area to close these sampling points and
+            declare a new station, not a location period.
+          </p>
         </div>
         <div>
           <label class="block text-xs font-semibold text-nord3 mb-1">Category <HelpTip :href="HELP.sampling_point_category.helpHref">{{ HELP.sampling_point_category.help }}</HelpTip></label>

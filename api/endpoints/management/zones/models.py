@@ -1,14 +1,15 @@
 from typing import Optional
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from core.base_model import RavenBaseModel
 
 
 class ZoneModel(RavenBaseModel):
 
     id: str
-    zone_national_code: str   # AQR3 ARZ_04
-    name: str
+    # Widths from the online AQR3 guide. ZoneId (50) is checked in zones_add.
+    zone_national_code: str = Field(..., max_length=50)   # AQR3 ARZ_04
+    name: str = Field(..., max_length=150)                # ARZ_07 ZoneName
     zone_area: float          # AQR3 ARZ_05 (km2)
     zone_type_id: Optional[str] = None
     # AQR3 ARZ_06, aq/zonecategory. Raven's zones are air quality zones unless said

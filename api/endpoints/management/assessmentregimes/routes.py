@@ -210,11 +210,23 @@ def assessmentregimes_lookups():
     return jsonify(result)
 
 
+NEW_REGIME_REQUIRED = (('zone_id', 'Zone'), ('objective_type_id', 'Objective Type'),
+                       ('protection_target_id', 'Protection Target'),
+                       ('reporting_metric_id', 'Reporting Metric'),
+                       ('classification_year', 'Classification Year'))
+
+
 @assessmentregimes_endpoint.route('/api/management/assessmentregimes/insert', methods=['POST'])
 @jwt_required_with_management_claim()
 @jwt_required_with_allnetworks_claim()
 def assessmentregimes_insert():
     model = AssessmentRegimeModel(**request.json)
+    # The form requires these; the API used to accept a new regime without them when
+    # an explicit id was given. They stay optional on update, so a regime migrated
+    # without them can still be opened and repaired.
+    missing = [label for field, label in NEW_REGIME_REQUIRED if model[field] in (None, '')]
+    if missing:
+        raise BadRequest(f'Required for a new assessment regime: {", ".join(missing)}')
     columns = ', '.join(('id',) + COLUMNS)
     values = ', '.join(f'%({c})s' for c in ('id',) + COLUMNS)
 

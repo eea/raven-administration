@@ -21,6 +21,7 @@ from core.database import CursorFromPool
 from core.jwt_ext_custom import jwt_required_with_management_claim
 from core.query import Q
 
+from endpoints.management.samplingpoints.models import REQUIRED_DISTANCES
 from .models import LocationKey, LocationModel
 
 samplingpoints_locations_endpoint = Blueprint('samplingpoints_locations', __name__)
@@ -149,6 +150,28 @@ def lookups():
     return jsonify({'station_areas': station_areas, 'categories': categories})
 
 
+def _assert_distances(cursor, model):
+    """The sampling point's distance rule, for the period as the export will write it.
+
+    A period that overrides the category to traffic, industrial, port or airport needs
+    the distances that category requires (REQUIRED_DISTANCES), either overridden here
+    or on the sampling point, which the SPL export COALESCEs down to.
+    """
+    cursor.execute("""
+        SELECT sampling_point_category_id, building_distance, kerb_distance,
+               emission_source_distance
+        FROM sampling_points WHERE id = %s
+    """, (model.sampling_point_id,))
+    point = cursor.fetchone()
+    if point is None:
+        raise BadRequest(f'Unknown sampling point {model.sampling_point_id}')
+    category = model.sampling_point_category_id or point['sampling_point_category_id']
+    for field, label in REQUIRED_DISTANCES.get(category, ()):
+        if model[field] is None and point[field] is None:
+            raise BadRequest(f'{label} is required when the category is {category}: give it '
+                             f'for this period or on the sampling point')
+
+
 @samplingpoints_locations_endpoint.route(f'{BASE}/insert', methods=['POST'])
 @jwt_required_with_management_claim()
 def insert():
@@ -161,6 +184,7 @@ def insert():
                         for c in ATTRIBUTES])
     with CursorFromPool() as cursor:
         _assert_no_overlap(cursor, model)
+        _assert_distances(cursor, model)
         cursor.execute(f'INSERT INTO sampling_point_locations ({columns}) VALUES ({values})',
                        model)
     return jsonify({'msg': 'Location period created'}), 201
@@ -196,6 +220,7 @@ def update():
 
     with CursorFromPool() as cursor:
         _assert_no_overlap(cursor, model, replacing=key.location_begin)
+        _assert_distances(cursor, model)
         cursor.execute(f"""
             UPDATE sampling_point_locations
             SET {assignments}

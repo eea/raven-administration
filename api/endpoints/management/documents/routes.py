@@ -115,11 +115,19 @@ def get_all():
         return jsonify(documents)
 
 
+DOCUMENT_ID_MAX = 150
+
+
 @documents_endpoint.route("/api/management/documents/insert", methods=["POST"])
 @jwt_required_with_management_claim()
 def insert():
     """Insert a new document"""
     doc = _validated(DocumentModel(**request.json))
+    # DOC_04 DocumentId is varchar(150) in the online guide. Checked on create only:
+    # the id cannot be changed afterwards, so an older longer one must stay editable.
+    if len(doc.id) > DOCUMENT_ID_MAX:
+        raise BadRequest(f'Document Id {doc.id!r} is {len(doc.id)} characters; AQR3 '
+                         f'DocumentId allows {DOCUMENT_ID_MAX}.')
 
     with CursorFromPool() as cursor:
         cursor.execute("""

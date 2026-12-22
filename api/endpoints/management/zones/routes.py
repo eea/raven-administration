@@ -109,12 +109,20 @@ def zones_update():
         return jsonify({"success": True})
 
 
+# ARZ_03 / ZGE_02 ZoneId, varchar(50) in the online guide. Checked when a zone is
+# created: the id cannot be changed afterwards, so an older longer one stays editable.
+ZONE_ID_MAX = 50
+
+
 @zones_endpoint.route('/api/management/zones/add', methods=['POST'])
 @jwt_required_with_management_claim()
 @jwt_required_with_allnetworks_claim()
 def zones_add():
     with CursorFromPool() as cursor:
         model = ZoneModel(**request.json)
+        if len(model.id) > ZONE_ID_MAX:
+            raise BadRequest(f'Zone Id {model.id!r} is {len(model.id)} characters; AQR3 '
+                             f'ZoneId allows {ZONE_ID_MAX}.')
         
         geom_sql = _geom_sql(cursor, model.geojson, model.source_epsg)
         

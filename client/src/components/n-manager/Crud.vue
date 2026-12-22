@@ -164,6 +164,8 @@ const missingText = computed(() => "Fill in the required fields: " + missingRequ
               <div v-else-if="p.type == 'lookup'">
                 <FieldLabel class="font-bold" :label="p.label" :help="p.help" :help-href="p.helpHref" />
                 <select v-model="obj[p.prop_id]" class="select w-full">
+                  <!-- An optional lookup can be cleared again once set. -->
+                  <option :value="null">(none)</option>
                   <!-- ?? []: a plugin-contributed lookup can resolve to nothing when the
                        plugin owning the data is absent or refused by permission. -->
                   <option v-for="p in options.lookups?.[p.lookup] ?? []" :key="p.value" :value="p.value">{{ p.label }}</option>

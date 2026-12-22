@@ -429,6 +429,12 @@ def _validated(cursor, obj):
         if obj.points or obj.upload_token or obj.copy_cells_from:
             raise BadRequest('An external area has no grid cells; its GeoTIFF is the area. '
                              'Set Result Encoding to inline to upload cells.')
+        # SRE_03, the same codelist as SRI_05. The form requires it for both
+        # encodings; checked here too so an API caller gets the same rule.
+        try:
+            validate_resolution(obj.spatial_resolution)
+        except GridError as e:
+            raise BadRequest(f'SRE_03: {e}')
     return obj
 
 

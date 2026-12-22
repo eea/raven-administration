@@ -52,13 +52,19 @@ watch(
   () => props.show,
   () => {
     if (!props.selectedValue) {
-      obj.value = props.options.properties.reduce((a, v) => ({ ...a, [v.prop]: v.default }), {});
+      // A lookup's value lives under prop_id (zone_category_id); defaulting `prop`
+      // left the Category select blank although it has a default.
+      obj.value = props.options.properties.reduce(
+        (a, v) => ({ ...a, [v.type === "lookup" ? v.prop_id : v.prop]: v.default }),
+        {}
+      );
     } else {
       obj.value = Object.assign({}, props.selectedValue);
     }
 
     sourceEpsg.value = 4326;
     rawUpload.value = null;
+    triedSave.value = false;
 
     if (props.show) {
       // Wait for popup and map to be rendered
@@ -161,6 +167,27 @@ const triggerFileInput = () => {
   fileInput.value.click();
 };
 
+// The same rule as the generic form (components/n-manager/Crud.vue): Save stays
+// disabled until every required field has a value, and says which are missing.
+// The geometry is checked separately (geoJsonData).
+const triedSave = ref(false);
+const isMissing = (p) => {
+  const value = p.type === "lookup" ? obj.value[p.prop_id] : obj.value[p.prop];
+  return value === null || value === undefined || value === "";
+};
+const missingRequired = computed(() => {
+  const missing = (props.options?.properties ?? [])
+    .filter((p) => p.required && p.type !== "custom" && p.type !== "gridOnly")
+    .filter((p) => !(props.isEdit && !p.enableInEdit))
+    .filter(isMissing)
+    .map((p) => p.label);
+  if (!geoJsonData.value) missing.push("Geometry");
+  return missing;
+});
+const isFormValid = computed(() => missingRequired.value.length === 0);
+const showMissing = computed(() => props.isEdit || triedSave.value);
+const missingText = computed(() => "Fill in the required fields: " + missingRequired.value.join(", "));
+
 const handleSave = () => {
   const data = Object.assign({}, obj.value);
   data.source_epsg = 4326; // already transformed by applyUpload
@@ -184,7 +211,7 @@ const handleClose = () => {
             <input class="input w-full" v-model="obj[prop.prop]" :disabled="true" />
           </div>
 
-          <div v-else>
+          <div v-else :class="{ 'crud-missing': showMissing && prop.required && prop.type != 'custom' && isMissing(prop) }">
             <div v-if="prop.type == 'text' || prop.type == 'number'">
               <div class="font-bold">{{ prop.label }}:</div>
               <input :type="prop.type" class="input w-full" v-model="obj[prop.prop]" :placeholder="prop.placeholder" />
@@ -192,6 +219,7 @@ const handleClose = () => {
             <div v-else-if="prop.type == 'lookup'">
               <div class="font-bold">{{ prop.label }}:</div>
               <select v-model="obj[prop.prop_id]" class="select w-full">
+                <option v-if="!prop.required" :value="null">(none)</option>
                 <option v-for="opt in options.lookups[prop.lookup]" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
               </select>
             </div>
@@ -246,11 +274,20 @@ const handleClose = () => {
 
     <!-- Footer Section (Always Visible) -->
     <div class="border-t border-gray-300 mt-4"></div>
-    <div class="flex justify-end pt-2 gap-4">
-      <button class="button" @click="handleSave" :disabled="!geoJsonData">Save</button>
+    <div class="flex justify-end items-center pt-2 gap-4">
+      <span v-if="!isFormValid" class="text-sm text-nord3 mr-auto">{{ missingText }}</span>
+      <!-- A disabled button gets no mouse events; the wrapper carries the hover text
+           and the click that outlines the empty fields. -->
+      <span :title="isFormValid ? '' : missingText" @click="triedSave = !isFormValid || triedSave">
+        <button class="button" @click="handleSave" :disabled="!isFormValid">Save</button>
+      </span>
       <button class="button" @click="handleClose">Cancel</button>
     </div>
   </popup>
 </template>
 
-<style></style>
+<style>
+.crud-missing :is(input, select, textarea) {
+  border-color: var(--color-nord11);
+}
+</style>

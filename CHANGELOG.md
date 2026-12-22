@@ -4,6 +4,24 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- **Forms and API agree on what is required.** The follow-up to the AQR3 form audit:
+  - Zones: Save says which required fields are missing and outlines them, like the
+    other forms; Category starts at aqzone (the select was blank).
+  - Optional dropdowns on the edit forms have a "(none)" choice, so a value can be
+    cleared again (e.g. an authority's Instance or Status, a regime's threshold).
+  - Models: Result Encoding and Method Application are required by the API too.
+  - Spatial Representativeness: an external area's Spatial Resolution is checked
+    against the AQR3 grid steps, as an inline one's is.
+  - Assessment Regimes: a new regime needs Zone, Objective Type, Protection Target,
+    Reporting Metric and Classification Year in the API as in the form; existing
+    regimes without them can still be edited.
+  - Location periods: overriding the category to traffic, industrial, port or
+    airport needs the distances that category requires (on the period or the
+    sampling point); overriding the station area shows the guide's warning.
+  - Widths from the online guide are checked on save: ZoneId 50, National Code 50,
+    Zone Name 150, DocumentId 150, authority Instance Id 50, Email 150, Name and URL
+    250. Ids that cannot be changed are checked when created only.
+
 - **Input forms checked against the online AQR3 guide (migration 046).** Every
   management form's required fields were compared with the online reporting guide
   and with what the export needs. Raven no longer refuses what the guide allows:

@@ -13,8 +13,10 @@ class ModelObjectiveEstimationModel(RavenBaseModel):
     data_aggregation_process_id: str
     assessment_method_name: Optional[str] = None
     pollutant_id: Optional[int] = None
-    result_encoding_id: Optional[str] = None
-    method_application_id: Optional[str] = None
+    # MOE_06 and MOE_07. Required, as in the form: the encoding decides whether MRI,
+    # MRE or neither (zone) is expected, and every model has a purpose.
+    result_encoding_id: str
+    method_application_id: str
     generic_mqi: Optional[float] = None
     data_quality_document_id: Optional[str] = None
     method_document_id: Optional[str] = None
