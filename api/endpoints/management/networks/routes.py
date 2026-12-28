@@ -115,6 +115,6 @@ def networks_delete():
 
         rows = Q.delete("networks", model)
         if rows == 0:
-            raise BadRequest("Could not delete for ids " + {','.join(model.ids)})
+            raise BadRequest("Could not delete for ids " + ",".join(model.ids))
 
         return jsonify({"msg": "Network deleted successfully"})

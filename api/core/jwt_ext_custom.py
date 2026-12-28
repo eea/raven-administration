@@ -121,7 +121,9 @@ def get_name():
 def get_networks():
     verify_jwt_in_request()
     claims = get_jwt()
-    return claims["networks"]
+    # Never empty: callers write `id in %(networks)s`, and `in ()` is a syntax error. No
+    # network has a blank id, so a user without networks matches nothing.
+    return claims["networks"] or [""]
 
 
 def can_see_all_networks():

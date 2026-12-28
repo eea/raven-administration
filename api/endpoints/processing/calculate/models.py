@@ -1,14 +1,14 @@
-from ast import operator
-import string
 from pydantic import BaseModel
-from typing import Optional
+from typing import Literal, Optional
+
+Operator = Literal["+", "-", "*", "/"]
 
 
 class InsertModel(BaseModel):
     primary: str
     secondary: str
     result: str
-    operator: str
+    operator: Operator
     create_group: Optional[bool] = False
 
     def __getitem__(self, key):
@@ -20,7 +20,7 @@ class UpdateModel(BaseModel):
     primary: str
     secondary: str
     result: str
-    operator: str
+    operator: Operator
 
     def __getitem__(self, key):
         return super().__getattribute__(key)

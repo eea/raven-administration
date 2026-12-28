@@ -57,8 +57,24 @@ const Notfound = () => import("./views/notfound/Notfound.vue");
 const pluginModules = import.meta.glob("./plugins/*/index.js", { eager: true });
 const pluginRoutes = Object.values(pluginModules).flatMap((m) => m.routes ?? []);
 
+// Latest and Dashboard need the data claim. Without it, the first page the user may open.
+const homeWithoutData = () => {
+  if (!Auth.isAuth()) return null;
+  const c = Auth.claims();
+  if (c.data) return null;
+  if (c.management) return "/management/stations";
+  if (c.importing && c.allnetworks) return "/processing/import";
+  if (c.processing) return "/processing/convert";
+  if (c.qualitycontrol) return "/qualitycontrol/validate";
+  if (c.exporting) return "/data/dataflow";
+  if (c.users) return "/acess/users";
+  return "/forbidden";
+};
+
 const routes = [
   { path: "/", redirect: () => {
+    const home = homeWithoutData();
+    if (home) return home;
     const pref = localStorage.getItem("raven_default_view");
     return pref === "Dashboard" ? "/data/dashboard" : "/data/latest";
   }, name: "Home" },
@@ -126,7 +142,7 @@ const router = createRouter({
 router.beforeEach(async (to, from, next) => {
   Eventy.hideMessage();
   var isAuth = Auth.isAuth();
-  if (to.name !== "Login" && !isAuth) next(to.fullPath === "/" ? { name: "Login" } : { name: "Login", query: { redirect: to.fullPath } });
+  if (to.name !== "Login" && !isAuth) next(to.fullPath === "/" || to.redirectedFrom?.fullPath === "/" ? { name: "Login" } : { name: "Login", query: { redirect: to.fullPath } });
   else next();
 });
 

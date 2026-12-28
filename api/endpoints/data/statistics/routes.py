@@ -2,7 +2,7 @@ from flask import jsonify, Blueprint, request
 from core.data.statistics import Statistics
 from endpoints.data.statistics.models import StatisticsModel
 from core.database import CursorFromPool
-from core.jwt_ext_custom import jwt_required_with_data_claim, get_networks, can_see_all_networks
+from core.jwt_ext_custom import jwt_required_with_data_claim
 from core.query import Q
 
 statistics_endpoint = Blueprint('statistics', __name__)
@@ -80,8 +80,6 @@ def statistics_values():
             all_statistics_data.extend(year_data)
 
         # Apply network filtering
-        if not can_see_all_networks():
-            user_networks = get_networks()
-            all_statistics_data = [row for row in all_statistics_data if row['network'] in user_networks]
+        all_statistics_data = Q.only_rows_with_access(all_statistics_data)
 
         return jsonify(all_statistics_data)

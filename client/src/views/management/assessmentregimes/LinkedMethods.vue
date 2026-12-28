@@ -58,7 +58,7 @@ const title = computed(() => {
   return `Linked sampling points / models — ${what}`;
 });
 
-// Flask serialises timestamps as RFC 1123 strings; the API takes "yyyy-MM-dd HH:00".
+// The API sends "yyyy-MM-dd HH:mm" and takes "yyyy-MM-dd HH:00", both without a zone.
 const asDate = (v) => (v ? (v instanceof Date ? v : new Date(v)) : null);
 const showDate = (v) => (v ? format(asDate(v), "yyyy-MM-dd HH:mm") : "—");
 const toApi = (v) => {

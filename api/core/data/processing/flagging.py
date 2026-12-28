@@ -8,6 +8,12 @@ import pandas as pd
 class Flagging:
     @staticmethod
     def flag(cursor: any, df_values: DataFrame):
+        """Apply the auto-validation rules to `df_values`, in place.
+
+        The repeat rule also needs the stored values around the imported ones, so the
+        rules run on a copy with those added (`checked`), and the result is read back by
+        row index. Stored values are only context: they are never changed here.
+        """
         bench = time.perf_counter()
         ids = df_values.sampling_point_id.unique()
         series = Flagging.__autovalidated_series__(cursor, tuple(ids))
@@ -18,51 +24,46 @@ class Flagging:
             return
 
         # Find, if any, repeating value from db before and after first, last and gaps
-        df_values = Flagging.__add_edge_values_from_db_if_any(cursor, df_values, series)
+        checked = Flagging.__add_edge_values_from_db_if_any(cursor, df_values, series)
+        before = checked["observationvalidity_id"].copy()
 
         for serie in series:
-            serie_filter = (df_values.sampling_point_id == serie["sampling_point_id"])
-            verification_filter = (df_values.observationverification_id > 1)
-            validation_filter = (df_values.observationvalidity_id > 0)
+            rows = checked[checked.sampling_point_id == serie["sampling_point_id"]]
 
-            tmp = df_values.assign(consecutive=df_values[serie_filter].value.groupby(((df_values[serie_filter].value != df_values[serie_filter].value.shift().fillna(df_values[serie_filter].value)) | (df_values[serie_filter].to_time.diff().dt.total_seconds().fillna(0) > 3600)).cumsum()).transform('size')).query('consecutive > ' + str(serie['rep']))
+            # A run of equal values ends at another value or at a gap. A gap is more than
+            # an hour, or more than one step of a slower series: with a fixed hour every
+            # value of a daily series was a run of its own and never a repeat.
+            gap = max(3600, serie["timestep"] or 0)
+            new_run = (rows.value != rows.value.shift()) | (rows.to_time.diff().dt.total_seconds() > gap)
+            run_length = rows.value.groupby(new_run.cumsum()).transform("size")
 
-            max_filter = verification_filter & serie_filter & validation_filter & (df_values.value > serie["max"])
-            min_filter = verification_filter & serie_filter & validation_filter & (df_values.value < serie["min"])
-            rep_filter = verification_filter & serie_filter & validation_filter & (df_values.index.isin(tmp.index))
+            may_flag = (rows.observationverification_id > 1) & (rows.observationvalidity_id > 0)
+            bad = (rows.value > serie["max"]) | (rows.value < serie["min"]) | (run_length > serie["rep"])
+            checked.loc[rows.index[may_flag & bad], "observationvalidity_id"] = -1
 
-            df_values.loc[max_filter, "observationvalidity_id"] = -1
-            df_values.loc[min_filter, "observationvalidity_id"] = -1
-            df_values.loc[rep_filter, "observationvalidity_id"] = -1
-
-        # Propagate validity flags to group members at the same timestamps.
-        # All group members always carry the same flag — matches LK behaviour.
-        Flagging.__propagate_group_flags(cursor, df_values)
+        # `checked` holds every imported row under its own index, plus the stored ones.
+        flagged = checked.index[checked["observationvalidity_id"] != before].intersection(df_values.index)
+        df_values.loc[flagged, "observationvalidity_id"] = -1
+        Flagging.__propagate_group_flags(cursor, df_values, flagged)
 
         printcol(f"- Flagging took {time.perf_counter() - bench} seconds")
 
     @staticmethod
-    def __propagate_group_flags(cursor, df_values: DataFrame):
+    def __propagate_group_flags(cursor, df_values: DataFrame, flagged):
         """
-        For group members that are in the same import batch, propagate the exact same
-        validity to all members at the same timestamps (in-memory only).
-        Matches LK behaviour: no DB update for partners not in the current import.
-        """
-        flagged_sps = df_values["sampling_point_id"].unique()
+        Copy the flags just set to the group members in the same import batch, at the same
+        timestamps (in-memory only). Matches LK behaviour: no DB update for partners not in
+        the current import.
 
-        for sp_id in flagged_sps:
+        Only the flags: copying every validity, one member after the other, let the first
+        member's valid value undo a flag on the second.
+        """
+        rows = df_values.loc[flagged, ["sampling_point_id", "from_time"]]
+        for sp_id, times in rows.groupby("sampling_point_id").from_time:
             members = Groups.get_members(cursor, sp_id)
-            if not members:
-                continue
-
-            sp_rows = df_values[df_values["sampling_point_id"] == sp_id][["from_time", "observationvalidity_id"]]
-
-            for _, row in sp_rows.iterrows():
-                validity = int(row["observationvalidity_id"])
-                from_time = row["from_time"]
-                for member_id in members:
-                    in_batch = (df_values["sampling_point_id"] == member_id) & (df_values["from_time"] == from_time)
-                    df_values.loc[in_batch, "observationvalidity_id"] = validity
+            if members:
+                same_time = df_values.sampling_point_id.isin(members) & df_values.from_time.isin(times)
+                df_values.loc[same_time, "observationvalidity_id"] = -1
 
     @staticmethod
     def __autovalidated_series__(cursor: any, sampling_point_ids):
@@ -121,13 +122,20 @@ class Flagging:
             df_edge_values = pd.DataFrame(edge_values)
             df_edge_values["from_time"] = pd.to_datetime(df_edge_values["from_time"])
             df_edge_values["to_time"] = pd.to_datetime(df_edge_values["to_time"])
-            # if a value from db exists in df_values, drop db value from list
-            existing_idx = df_edge_values[df_edge_values[['sampling_point_id', 'from_time',  'to_time']].isin(df_values[['sampling_point_id', 'from_time',  'to_time']].to_dict(orient='list')).all(axis=1)].index
-            df_edge_values = df_edge_values.drop(existing_idx)
-            df_values = pd.concat([df_values, df_edge_values], axis=0, ignore_index=True)
-            df_values = df_values.drop_duplicates()
-            df_values = df_values.reset_index(drop=True)
-            df_values.sort_values(by=['sampling_point_id', 'from_time'], inplace=True)
+            # A stored value the file also has is replaced by the file's: drop it. Compared
+            # as whole keys, or another series' row at the same hour would drop it too.
+            key = ["sampling_point_id", "from_time", "to_time"]
+            df_edge_values = df_edge_values.drop_duplicates(key)
+            imported = pd.MultiIndex.from_frame(df_values[key])
+            df_edge_values = df_edge_values[~pd.MultiIndex.from_frame(df_edge_values[key]).isin(imported)]
+            if not df_edge_values.empty:
+                # The imported rows keep their index (flag() reads the result back by it).
+                first = df_values.index.max() + 1
+                df_edge_values.index = range(first, first + len(df_edge_values))
+                for col in ("value", "import_value", "scaled_value"):
+                    df_edge_values[col] = pd.to_numeric(df_edge_values[col])
+                df_values = pd.concat([df_values, df_edge_values], axis=0)
+                df_values.sort_values(by=["sampling_point_id", "from_time"], inplace=True)
 
         return df_values
 

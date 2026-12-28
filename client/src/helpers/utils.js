@@ -1,3 +1,6 @@
+/** Text for use inside HTML: ag-grid cell renderers and Confirm render HTML strings. */
+export const escapeHtml = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
 export const groupBy = (arr, keyGetter) => {
   const map = new Map();
   arr.forEach((item) => {

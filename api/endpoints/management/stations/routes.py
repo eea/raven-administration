@@ -79,6 +79,8 @@ def stations_update():
 
         if not Access.to_station(model.id):
             raise BadRequest("Access denied for station")
+        if not Access.to_network(model.network_id):
+            raise BadRequest("Access denied for network")
 
         sql = """ 
             UPDATE stations
@@ -135,6 +137,6 @@ def stations_delete():
 
         rows = Q.delete("stations", model)
         if rows == 0:
-            raise BadRequest("Could not delete for ids " + {','.join(model.ids)})
+            raise BadRequest("Could not delete for ids " + ",".join(model.ids))
 
         return jsonify({"msg": "Station deleted successfully"})

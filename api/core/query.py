@@ -250,6 +250,14 @@ class Q:
             return [] if row["spid"] == None else tuple(row["spid"])
 
     @staticmethod
+    def only_rows_with_access(rows, key='spo'):
+        """The rows whose sampling point (row[key]) is in a network the user may see."""
+        if not rows or can_see_all_networks():
+            return rows
+        ids = set(Q.sampling_point_ids_by_networks_access({row[key] for row in rows}))
+        return [row for row in rows if row[key] in ids]
+
+    @staticmethod
     def has_no_access(sampling_point_id):
         return len(Q.sampling_point_ids_by_networks_access([sampling_point_id])) == 0
 

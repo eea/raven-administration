@@ -60,7 +60,7 @@ def autovalidate_update():
         """
         cursor.execute(sql, model)
         if cursor.rowcount == 0:
-            raise BadRequest("Could not update for id " + model.id)
+            raise BadRequest(f"Could not update for id {model.id}")
 
         return jsonify({"success": True})
 

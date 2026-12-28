@@ -22,7 +22,7 @@ class Helper:
         return cursor.rowcount
 
     @staticmethod
-    def _updateScalingPoint(cursor, id, zero_point, span_value, gas_concentration, timestamp, createdby):
+    def _updateScalingPoint(cursor, id, zero_point, span_value, gas_concentration, timestamp, createdby, sampling_point_id=None):
         sql = """
             update scaling_points 
             set zero_point = %(zero_point)s,
@@ -31,8 +31,9 @@ class Helper:
             timestamp = %(timestamp)s,
             createdby = %(createdby)s
             where id = %(id)s
+              and (%(sampling_point_id)s::varchar is null or sampling_point_id = %(sampling_point_id)s)
         """
-        cursor.execute(sql, {"id": id, "zero_point": zero_point, "span_value": span_value, "gas_concentration": gas_concentration, "timestamp": timestamp,  "createdby": createdby})
+        cursor.execute(sql, {"id": id, "sampling_point_id": sampling_point_id, "zero_point": zero_point, "span_value": span_value, "gas_concentration": gas_concentration, "timestamp": timestamp,  "createdby": createdby})
         return cursor.rowcount
 
     @staticmethod

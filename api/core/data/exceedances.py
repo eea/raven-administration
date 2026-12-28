@@ -16,9 +16,11 @@ Architecture:
 """
 
 import logging
+import operator as operators
 import re
 from typing import Dict, List, Optional, Any
 from core.data.statistics import Statistics
+from core.eea.assessment_threshold import min_coverage, unit_factor
 
 logger = logging.getLogger(__name__)
 
@@ -658,6 +660,78 @@ def _threshold_pollutant(notation: str) -> Optional[str]:
     return None
 
 
+# The limits for metals and BaP are for the content of the PM10 fraction in air. A series in
+# another fraction, or in deposition (whose notation is the bare 'Pb'), is not compared.
+_OTHER_FRACTION = re.compile(r'\bin (?!PM10\b)', re.IGNORECASE)
+_DEPOSITION = re.compile(r'precip|dry_dep|deposition', re.IGNORECASE)
+
+
+def is_assessed_as(key: str, notation: str, label: Optional[str]) -> bool:
+    """Whether a pollutant's series are compared with DIRECTIVE_THRESHOLDS[key].
+
+    >>> is_assessed_as('Pb', 'Pb in PM10', 'Lead in PM10 (aerosol)')
+    True
+    >>> is_assessed_as('Pb', 'Pb', 'Lead (precip+dry_dep)')
+    False
+    >>> is_assessed_as('As', 'As in PM2.5', 'Arsenic in PM2.5 (aerosol)')
+    False
+    """
+    return (_threshold_pollutant(notation) == key
+            and not _OTHER_FRACTION.search(notation)
+            and not _DEPOSITION.search(label or ''))
+
+
+# Counts (days, hours, events) are counted by Statistics in its own fixed level.
+_CONCENTRATION_UNITS = frozenset({'µg/m³', 'mg/m³', 'ng/m³'})
+
+
+def judge(stat: Optional[Dict[str, Any]], threshold: Optional[Dict[str, Any]], unit: Optional[str],
+          point_unit: Optional[str], pollutant_id) -> Dict[str, Any]:
+    """One sampling point's statistic against a threshold: {verdict, level, coverage}.
+
+    The one rule for the compliance table (CAM), the Exceedances page and a single regime.
+    `level` is in the threshold's unit. 'yes' when it is over the threshold, whatever the
+    coverage: an exceedance measured is an exceedance. 'no' only with the coverage the
+    directive asks for; with less it is 'unknown', because too little data cannot show
+    compliance. No value, or no threshold, is 'unknown' too.
+    """
+    out = {'verdict': 'unknown', 'level': None, 'coverage': None}
+    if stat is None or stat.get('value') is None:
+        return out
+    # The count statistics report 0 days at 0 % coverage for a point with no data at all;
+    # that is no measurement, not a pollution level of zero.
+    if stat.get('coverage') is not None and float(stat['coverage']) == 0:
+        return out
+
+    value = float(stat['value'])
+    if unit in _CONCENTRATION_UNITS:
+        value *= unit_factor(point_unit, unit)
+    out['level'] = round(value, 3)
+    if stat.get('coverage') is not None:
+        out['coverage'] = round(float(stat['coverage']), 2)
+
+    if threshold:
+        if check_threshold(value, threshold['value'], threshold['operator']):
+            out['verdict'] = 'yes'
+        elif out['coverage'] is not None and out['coverage'] >= min_coverage(pollutant_id):
+            out['verdict'] = 'no'
+    return out
+
+
+def check_threshold(value: float, threshold_value: float, operator: str) -> bool:
+    """Whether `value` is over the threshold, i.e. `value operator threshold_value`."""
+    if operator not in _OPERATORS:
+        raise ValueError(f"Unknown operator: {operator}")
+    return _OPERATORS[operator](value, threshold_value)
+
+
+_OPERATORS = {'>': operators.gt, '>=': operators.ge, '<': operators.lt, '<=': operators.le,
+              '==': operators.eq}
+
+# True / False / None for the JSON the pages read.
+EXCEEDED = {'yes': True, 'no': False, 'unknown': None}
+
+
 def resolve_aggregation_process(pollutant: str, objective_type: str,
                                 reporting_metric: str, directive: str) -> Optional[str]:
     """The aq/aggregationprocess term a compliance row is about (AQR3 CAM_04).
@@ -906,20 +980,73 @@ class Exceedances:
         Returns:
             True if threshold is exceeded (condition is met)
         """
-        if operator == '>':
-            return value > threshold_value
-        elif operator == '>=':
-            return value >= threshold_value
-        elif operator == '<':
-            return value < threshold_value
-        elif operator == '<=':
-            return value <= threshold_value
-        elif operator == '==':
-            return value == threshold_value
-        else:
-            raise ValueError(f"Unknown operator: {operator}")
+        return check_threshold(value, threshold_value, operator)
+
+    def sampling_point_units(self, ids) -> Dict[str, Dict[str, Any]]:
+        """{sampling point id: {unit_id, pollutant_id, notation, label}}."""
+        self.cursor.execute("""
+            SELECT sp.id, sp.unit_id, sp.pollutant_id, p.notation, p.label
+              FROM sampling_points sp LEFT JOIN eea_pollutants p ON p.id = sp.pollutant_id
+             WHERE sp.id = ANY(%(ids)s)
+        """, {'ids': list(ids)})
+        return {row['id']: row for row in self.cursor.fetchall()}
+
+    def evaluate_points(self, key: str, directive: str, year: int,
+                        aggregation_process: Optional[str] = None) -> List[Dict[str, Any]]:
+        """Every sampling point of a DIRECTIVE_THRESHOLDS pollutant against each objective.
+
+        The thresholds say 'NOx' and 'Pb' where the vocabulary says 'NOX as NO2' and
+        'Pb in PM10', so the key is resolved to the notations in use first.
+        """
+        self.cursor.execute("""
+            SELECT DISTINCT p.notation, p.label FROM eea_pollutants p
+             WHERE p.notation IS NOT NULL
+               AND EXISTS (SELECT 1 FROM sampling_points sp WHERE sp.pollutant_id = p.id)
+             ORDER BY p.notation
+        """)
+        notations = sorted({r['notation'].lower() for r in self.cursor.fetchall()
+                            if is_assessed_as(key, r['notation'], r['label'])})
+
+        results = []
+        for objecttype, objectives in DIRECTIVE_THRESHOLDS.get(key, {}).items():
+            for name, data in objectives.items():
+                stat = data['statistic']
+                if directive not in data or (aggregation_process and stat != aggregation_process):
+                    continue
+                threshold = data[directive]
+                rows = [r for n in notations for r in self.statistics.generate(stat, n, year)]
+                points = self.sampling_point_units({r['spo'] for r in rows})
+                for row in rows:
+                    point = points[row['spo']]
+                    if not is_assessed_as(key, point['notation'], point['label']):
+                        continue
+                    judged = judge(row, threshold, data.get('unit'), point['unit_id'],
+                                   point['pollutant_id'])
+                    results.append({
+                        'sampling_point_id': row['spo'],
+                        'sampling_point_code': row.get('code', row['spo']),
+                        'station': row.get('station', ''),
+                        'eoi': row.get('eoi', ''),
+                        'network': row.get('network', ''),
+                        'pollutant': point['notation'],
+                        'protection_target': ('Vegetation' if objecttype == 'CL' or stat.startswith('AOT40')
+                                              else 'Health'),
+                        'objecttype': objecttype,
+                        'objective': name,
+                        'statistic': stat,
+                        'year': year,
+                        'directive': directive,
+                        'threshold_value': threshold['value'],
+                        'threshold_operator': threshold['operator'],
+                        'threshold_unit': data.get('unit'),
+                        'measured_value': judged['level'],
+                        'coverage': judged['coverage'],
+                        'exceeded': EXCEEDED[judged['verdict']]
+                    })
+        return results
     
-    def evaluate_regime(self, regime_id: str, year: int, directive: str) -> Dict[str, Any]:
+    def evaluate_regime(self, regime_id: str, year: int, directive: str,
+                        visible=None) -> Dict[str, Any]:
         """
         Evaluate exceedances for a specific assessment regime.
 
@@ -933,9 +1060,12 @@ class Exceedances:
             regime_id: Assessment regime ID
             year: Year to evaluate
             directive: Directive identifier ('2008/50', '2024/2881', 'WHO')
+            visible: Optional filter, given the statistics rows and returning those the
+                user may see. The regime's other points are only counted.
 
         Returns:
-            Dict with exceedance evaluation results
+            Dict with exceedance evaluation results. has_exceedance is None (unknown) when
+            nothing exceeds but some point has too little data, or is not visible.
         """
         self.cursor.execute(f"""
             {self._REGIME_SELECT}
@@ -964,10 +1094,14 @@ class Exceedances:
             'directive': directive,
         }
 
-        threshold_data = None
+        threshold_data = threshold_unit = None
         if aggregation_process and threshold_key:
             threshold_data = self.get_threshold(
                 threshold_key, regime['objective_type'], aggregation_process, directive)
+            threshold_unit = next(
+                (d.get('unit') for d in
+                 DIRECTIVE_THRESHOLDS[threshold_key].get(regime['objective_type'], {}).values()
+                 if d['statistic'] == aggregation_process), None)
 
         if not threshold_data:
             return {
@@ -986,13 +1120,22 @@ class Exceedances:
         aggregation_results = self.statistics.generate(aggregation_process, pollutant, year)
 
         # Only the sampling points linked to this regime for this year
-        regime_sampling_points = set(self.get_regime_sampling_points(regime_id, year))
-        relevant_results = [
-            r for r in aggregation_results
-            if r['spo'] in regime_sampling_points and r.get('value') is not None
-        ]
+        linked = set(self.get_regime_sampling_points(regime_id, year))
+        rows = [r for r in aggregation_results if r['spo'] in linked]
+        shown = visible(rows) if visible else rows
+        hidden = len(rows) - len(shown)
+        points = self.sampling_point_units({r['spo'] for r in shown})
+        judged = []
+        for r in shown:
+            point = points[r['spo']]
+            j = judge(r, threshold_data, threshold_unit, point['unit_id'], point['pollutant_id'])
+            judged.append({'spo': r['spo'], 'code': r.get('code', r['spo']), 'value': j['level'],
+                           'coverage': j['coverage'], 'verdict': j['verdict']})
+        with_data = [r for r in judged if r['value'] is not None]
+        if hidden:
+            result['hidden_sampling_points_count'] = hidden
 
-        if not relevant_results:
+        if not with_data:
             return {
                 **result,
                 'has_data': False,
@@ -1000,38 +1143,25 @@ class Exceedances:
                 'message': "No data available for assessment"
             }
 
-        # Find maximum value across all sampling points in regime
-        max_result = max(relevant_results, key=lambda x: x['value'])
-        max_value = max_result['value']
-
-        # Check if threshold is exceeded
-        has_exceedance = self.check_threshold(
-            max_value,
-            threshold_data['value'],
-            threshold_data['operator']
-        )
-
-        # Find all sampling points that exceed threshold
-        exceeding_sampling_points = [
-            {
-                'spo': r['spo'],
-                'code': r.get('code', r['spo']),  # Fallback to spo if code not present
-                'value': r['value'],
-                'coverage': r.get('coverage')
-            }
-            for r in relevant_results
-            if self.check_threshold(r['value'], threshold_data['value'], threshold_data['operator'])
-        ]
+        highest = max(with_data, key=lambda r: r['value'])
+        exceeding = [{k: r[k] for k in ('spo', 'code', 'value', 'coverage')}
+                     for r in with_data if r['verdict'] == 'yes']
+        if exceeding:
+            has_exceedance = True
+        elif hidden or any(r['verdict'] == 'unknown' for r in judged):
+            has_exceedance = None
+        else:
+            has_exceedance = False
 
         return {
             **result,
             'has_data': True,
             'has_exceedance': has_exceedance,
-            'max_value': max_value,
-            'max_value_coverage': max_result.get('coverage'),
-            'sampling_points_count': len(relevant_results),
-            'exceeding_sampling_points_count': len(exceeding_sampling_points),
-            'exceeding_sampling_points': exceeding_sampling_points
+            'max_value': highest['value'],
+            'max_value_coverage': highest['coverage'],
+            'sampling_points_count': len(with_data),
+            'exceeding_sampling_points_count': len(exceeding),
+            'exceeding_sampling_points': exceeding
         }
 
     def evaluate_zone(self, zone_id: str, year: int, directive: str, 

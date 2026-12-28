@@ -23,12 +23,35 @@ class Database:
         return conn
 
     @classmethod
-    def return_connection(cls, connection):
-        cls.__connection_pool.putconn(connection)
+    def return_connection(cls, connection, close=False):
+        cls.__connection_pool.putconn(connection, close=close)
 
     @classmethod
     def close_all_connections(cls):
         cls.__connection_pool.closeall()
+
+
+def _finish(connection, cursor, failed):
+    """Commit, or roll back when the block raised, and always return the connection.
+
+    A failed commit is raised: the work was not saved, and saying nothing made the
+    endpoint answer success. A failed rollback is not, because the block's own error is
+    already on its way and is the one to report. Either way the connection is broken,
+    so it is closed instead of being handed to the next request.
+    """
+    broken = True
+    try:
+        if failed:
+            try:
+                connection.rollback()
+            except Exception:
+                return
+        else:
+            cursor.close()
+            connection.commit()
+        broken = False
+    finally:
+        Database.return_connection(connection, close=broken)
 
 
 class NamedCursorFromPool:
@@ -59,17 +82,7 @@ class NamedCursorFromPool:
         return self.cursor
 
     def __exit__(self, ex_type, ex_value, ex_traceback):
-        try:
-            if ex_value is not None:
-                self.connection.rollback()
-            else:
-                self.cursor.close()
-                self.connection.commit()
-
-            if Database.return_connection(self.connection):
-                self.connection.close()
-        except:
-            pass
+        _finish(self.connection, self.cursor, failed=ex_value is not None)
 
 
 class CursorFromPool:
@@ -83,14 +96,4 @@ class CursorFromPool:
         return self.cursor
 
     def __exit__(self, ex_type, ex_value, ex_traceback):
-        try:
-            if ex_value is not None:
-                self.connection.rollback()
-            else:
-                self.cursor.close()
-                self.connection.commit()
-
-            if Database.return_connection(self.connection):
-                self.connection.close()
-        except:
-            pass
+        _finish(self.connection, self.cursor, failed=ex_value is not None)

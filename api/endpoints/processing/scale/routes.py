@@ -89,7 +89,7 @@ def update():
 
         for m in models:
             if m.id:
-                rows = Helper._updateScalingPoint(cursor, m.id, m.zero_point, m.span_value, m.gas_concentration, m.timestamp, createdby)
+                rows = Helper._updateScalingPoint(cursor, m.id, m.zero_point, m.span_value, m.gas_concentration, m.timestamp, createdby, m.sampling_point_id)
                 if rows == 0:
                     raise BadRequest(description=f"Could not update scaling point {m.id}.")
             else:
@@ -281,6 +281,8 @@ def group_members():
     sp_id = request.args.get('sp_id')
     if not sp_id:
         raise BadRequest("sp_id required")
+    if Q.has_no_access(sp_id):
+        raise BadRequest("Access denied for samplingpoint")
     with CursorFromPool() as cursor:
         # Find all non-calculated SPs that share a calculated_series with this SP
         cursor.execute("""

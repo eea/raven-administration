@@ -121,7 +121,9 @@ def calculate_update():
     with CursorFromPool() as cursor:
         model = UpdateModel(**request.json)
 
-        if Q.any_has_no_access([model.primary, model.secondary, model.result]):
+        # The row being changed as well as the series it is changed to.
+        if Q.any_has_no_access(set(__get_sampling_points_from_id(model.id)) |
+                               {model.primary, model.secondary, model.result}):
             raise BadRequest("Access denied for samplingpoint")
 
         sql = """ 
@@ -134,7 +136,7 @@ def calculate_update():
         """
         cursor.execute(sql, model)
         if cursor.rowcount == 0:
-            raise BadRequest("Could not update for id " + model.id)
+            raise BadRequest(f"Could not update for id {model.id}")
 
         return jsonify({"success": True})
 
@@ -199,4 +201,6 @@ def __get_sampling_points_from_id(id):
         """
         cursor.execute(sql, {"id": id})
         row = cursor.fetchone()
+        if row is None:
+            raise BadRequest(f"Unknown calculation {id}")
         return tuple(row["spid"])

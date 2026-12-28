@@ -16,6 +16,7 @@ import FavoritesPicker from "../../../components/favorites/FavoritesPicker.vue";
 import FavoritesManager from "../../../components/favorites/FavoritesManager.vue";
 import FavoritesService from "../../../components/favorites/service";
 import Eventy from "../../../helpers/eventy";
+import { escapeHtml } from "../../../helpers/utils";
 
 const PREF_KEY = "raven_default_view";
 const isDefault = ref(localStorage.getItem(PREF_KEY) === "Dashboard");
@@ -188,7 +189,6 @@ const onUpdate = (updated) => {
 
 // The trash button asks first; the plot's settings are gone once it is removed.
 const removeTarget = ref(null);
-const escapeHtml = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const removeText = () => `Remove <strong>${escapeHtml(removeTarget.value?.title || "Untitled")}</strong> from the dashboard? Its settings cannot be restored.`;
 
 const onRemove = (id) => {

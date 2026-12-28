@@ -1009,8 +1009,8 @@ Most pages use the same layout: a toolbar, an AG Grid table and a create/edit di
   - **Directive**: Directive 2008/50/EC, Directive 2024/2881 (default), WHO Air Quality Guidelines.
   - **Pollutant**: only pollutants that have thresholds for the chosen directive. The list reloads when the directive changes.
   - **Evaluate Exceedances** (shows "Evaluating..." while it runs).
-  - Summary: red count of Exceeded, green count of Compliant, and the total number of assessments.
-  - Grid, one row per sampling point × objective: Air Quality Station Name, Air Quality Network, Air Quality Station Code, Year, Sampling Point Id, Air Pollutant, Protection Target (Health / Vegetation), Objective Type (LV, TV, ALT, INT, CL, LTO, ERT…), Reporting Metric, Air Pollution Level (with threshold), Data Coverage, Is Exceedance. The grid has filters and selectable text.
+  - Summary: red count of Exceeded, green count of Compliant, grey count of Unknown (no value, or nothing over the threshold but less data than the directive asks for: 75 %, 14 % for metals, BaP and benzene), and the total number of assessments.
+  - Grid, one row per sampling point × objective: Air Quality Station Name, Air Quality Network, Air Quality Station Code, Year, Sampling Point Id, Air Pollutant, Protection Target (Health / Vegetation), Objective Type (LV, TV, ALT, INT, CL, LTO, ERT…), Reporting Metric, Air Pollution Level (in the threshold's unit), Unit, Data Coverage, Is Exceedance. The grid has filters and selectable text.
   - An info box and a link to the EEA environmentalobjective vocabulary.
 - **Data sources**:
   - `GET /api/data/exceedances/years` (observations).
@@ -1020,6 +1020,8 @@ Most pages use the same layout: a toolbar, an AG Grid table and a create/edit di
   - Further endpoints `/evaluate/regime`, `/regimes` and `/sampling_points` exist but this page does not use them.
 - **Notes**:
   - There is no CSV button on this page. Copy from the grid instead.
+  - Users limited to some networks see those networks' sampling points.
+  - Metals and BaP are evaluated for the PM10 fraction; deposition, PM2.5 and TSP series are left out.
   - This is the per-station evaluation. The zone/regime-based compliance used for reporting is the CAM recalculation on Dataflow.
 
 
@@ -1188,7 +1190,7 @@ The Import process group header shows when `processing` OR ((`management` OR `im
 - **Data written/read:** `autovalidated_series` (min, max, rep, pollutant_id, enabled). It is read during every import (manual and logger). Rules apply to all sampling points with that pollutant whose rule has `enabled = true`.
 - **Notes/gotchas:**
   - Rules do not change data already stored. They act only on values imported afterwards, and only on rows with verification > 1 and validity > 0.
-  - The repeat check also looks at stored neighbouring values before the first value, after the last value and around gaps, so a run of repeats can continue across imports. A gap of more than one hour breaks a run.
+  - The repeat check also looks at stored neighbouring values before the first value, after the last value and around gaps, so a run of repeats can continue across imports. A gap of more than one hour, or one timestep in a slower series, breaks a run.
   - The `enabled` column is not shown in the UI. New rules get the database default.
   - This page has no Download button.
 
@@ -1518,7 +1520,7 @@ deployment were left out.*
 ### Forbidden — `/forbidden`
 ![Forbidden](assets/screenshots/forbidden.png)
 
-- A static page with "403 / Forbidden / Access to this resource was denied". The client goes here whenever an API call returns HTTP 403, e.g. when a user without the needed claim opens a page by URL. It needs no permission. (401/422 responses sign the user out and send them to login.)
+- A static page with "403 / Forbidden / Access to this resource was denied". The client goes here whenever an API call returns HTTP 403, e.g. when a user without the needed claim opens a page by URL, and Home does when the user has no permission at all. It needs no permission. (401/422 responses sign the user out and send them to login.)
 
 ### Page not found (404) — any unknown route
 ![Page not found](assets/screenshots/notfound.png)

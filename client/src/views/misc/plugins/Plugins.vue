@@ -4,6 +4,7 @@ import CommonLayout from "../../../components/CommonLayout.vue";
 import Popup from "../../../components/Popup.vue";
 import Confirm from "../../../components/Confirm.vue";
 import Eventy from "../../../helpers/eventy";
+import { escapeHtml } from "../../../helpers/utils";
 import PluginService from "./service";
 
 // Plugin modules from installed frontend plugins (build-time glob — dev mode / Docker Compose)
@@ -207,7 +208,7 @@ const getConfigSchema = (pluginId) => {
     <confirm
       :show="showUninstall"
       title="Remove plugin"
-      :text="`Remove <strong>${uninstallTarget?.name}</strong>? This will delete all plugin files. This cannot be undone.`"
+      :text="`Remove <strong>${escapeHtml(uninstallTarget?.name)}</strong>? This will delete all plugin files. This cannot be undone.`"
       @ok="uninstall"
       @close="showUninstall = false"
     />

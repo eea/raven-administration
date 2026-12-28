@@ -4,6 +4,42 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- **Fixes from the December 2026 audit (migration 047).** Data:
+  - Auto validate: flags are no longer lost when a stored value next to the import was
+    involved, repeats are counted across imports and in daily and slower series, and a
+    flag reaches the sampling point group whichever member it was set on.
+  - Calculated series give the same result whether both inputs come in one file, in two,
+    or from a logger each. Converted inputs were converted twice, and with a logger per
+    input the result was stored as missing. Already stored results are not changed:
+    import or rescale the period again to recalculate them.
+  - A failed database commit is an error. It was answered as success, and the database
+    connection was lost to the pool.
+  - Creating a sampling point group failed on databases without its id sequence;
+    migration 047 adds it.
+  - Verify: Set verification and View history use the year of the row, not of the Year
+    list, which may have been changed since.
+  - Assessment links: dates no longer shift by the browser's time zone when saved.
+
+  Exceedances:
+  - Every sampling point is evaluated; one without a value used to stop the ones after it.
+  - "Unknown" is shown when there is no value, or nothing over the threshold but less data
+    than the directive asks for. These were counted as compliant.
+  - Levels are converted to the threshold's unit; NOx, Pb, As, Cd, Ni and BaP are found
+    under the vocabulary's names; deposition and other size fractions are left out.
+  - The page, a single regime and the compliance table use one rule.
+
+  Access:
+  - Exceedances and Statistics show a network-limited user their own networks' series.
+    Exceedances showed all, Statistics none.
+  - Changing or deleting stations, sampling points, calculations, scaling points and
+    groups needs access to every row involved, before and after the change.
+  - Users without management rights no longer end in an endless /forbidden reload; Home
+    opens the first page they may use.
+  - An uploaded area file's name cannot point outside the temporary folder, and stored
+    text is no longer run as HTML in grids.
+
+  Docker Compose: GeoTIFF areas can be uploaded (the image lacked a library rasterio needs).
+
 - **Forms and API agree on what is required.** The follow-up to the AQR3 form audit:
   - Zones: Save says which required fields are missing and outlines them, like the
     other forms; Category starts at aqzone (the select was blank).

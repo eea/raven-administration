@@ -2702,6 +2702,9 @@ CREATE TABLE IF NOT EXISTS public.sampling_point_groups
         REFERENCES public.sampling_points (id)
 );
 
+-- group_id of a new group (Groups, and "Also create a sampling point group" on Calculate).
+CREATE SEQUENCE IF NOT EXISTS public.sampling_point_group_id_seq;
+
 -- ---------------------------------------------------------------------------
 -- Migration baseline
 --
@@ -2845,5 +2848,6 @@ values ('4.502.11', 'baseline: schema.sql embodies migrations 001-011'),
                     'sampling_points.pnsd_inversion_id (migration 044)'),
        ('4.502.45', 'baseline: schema.sql declares import_log (migration 045)'),
        ('4.502.46', 'baseline: schema.sql declares the online AQR3 guide widths and data.sql '
-                    'seeds ResultEncoding zone (migration 046)')
+                    'seeds ResultEncoding zone (migration 046)'),
+       ('4.502.47', 'baseline: schema.sql declares sampling_point_group_id_seq (migration 047)')
 on conflict (version) do nothing;

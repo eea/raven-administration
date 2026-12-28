@@ -89,6 +89,10 @@ def create_group():
 def delete_group():
     with CursorFromPool() as cursor:
         model = DeleteGroupModel(**request.json)
+        cursor.execute("SELECT sampling_point_id AS id FROM sampling_point_groups WHERE group_id = %(id)s", model)
+        members = [r["id"] for r in cursor.fetchall()]
+        if members and Q.any_has_no_access(members):
+            raise BadRequest("Access denied for sampling point")
         cursor.execute("DELETE FROM sampling_point_groups WHERE group_id = %(id)s", model)
         return jsonify({"success": True})
 
@@ -97,7 +101,9 @@ def delete_group():
 @jwt_required_with_processing_claim()
 def list_members(group_id):
     with CursorFromPool() as cursor:
-        cursor.execute("""
+        network_sql, n_param = Q.networks_by_access_as_sql()
+        cursor.execute(f"""
+            WITH {network_sql}
             SELECT
                 sp.id,
                 s.id AS station_id,
@@ -107,13 +113,14 @@ def list_members(group_id):
             FROM sampling_point_groups g
             JOIN sampling_points sp ON sp.id = g.sampling_point_id
             JOIN stations s ON sp.station_id = s.id
+            JOIN network_access n ON n.id = s.network_id
             -- LEFT: nullable measurement config since migration 012, so every member of
             -- the group is listed and removable.
             LEFT JOIN eea_pollutants p ON sp.pollutant_id = p.id
             LEFT JOIN eea_times t ON sp.time_resolution_id = t.id
             WHERE g.group_id = %(group_id)s
             ORDER BY LOWER(p.notation)
-        """, {"group_id": group_id})
+        """, {**n_param, "group_id": group_id})
         return jsonify(cursor.fetchall())
 
 

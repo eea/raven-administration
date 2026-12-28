@@ -14,7 +14,7 @@ from core.database import CursorFromPool
 from core.jwt_ext_custom import jwt_required_with_data_claim
 from .models import ExceedancesZoneModel, ExceedancesRegimeModel
 from core.data.exceedances import Exceedances
-from core.data.statistics import Statistics
+from core.query import Q
 
 
 exceedances_endpoint = Blueprint('data_exceedances', __name__)
@@ -39,13 +39,14 @@ def get_sampling_points():
     
     with CursorFromPool() as cursor:
         where_clause = ""
-        params = {}
+        network_sql, params = Q.networks_by_access_as_sql()
         
         if pollutant:
             where_clause = "WHERE UPPER(p.notation) = UPPER(%(pollutant)s)"
             params['pollutant'] = pollutant
         
         cursor.execute(f"""
+            WITH {network_sql}
             SELECT
                 sp.id,
                 sp.sampling_point_reference_id as sampling_point_code,
@@ -58,6 +59,7 @@ def get_sampling_points():
             JOIN eea_pollutants p ON sp.pollutant_id = p.id
             JOIN stations st ON sp.station_id = st.id
             JOIN networks n ON st.network_id = n.id
+            JOIN network_access na ON na.id = n.id
             {where_clause}
             ORDER BY p.notation, LOWER(st.name), sp.sampling_point_reference_id
         """, params)
@@ -177,7 +179,9 @@ def evaluate_exceedances():
         }
     
     Returns:
-        JSON array of exceedance evaluation results per sampling point
+        JSON array of exceedance evaluation results per sampling point. `exceeded` is
+        true, false, or null when it cannot be decided: no value for the year, or
+        nothing over the threshold but less data than the directive asks for.
     
     Example:
         POST /api/data/exceedances/evaluate
@@ -197,80 +201,10 @@ def evaluate_exceedances():
         return jsonify({"msg": "year, pollutant, and directive are required"}), 400
     
     with CursorFromPool() as cursor:
-        from core.data.exceedances import DIRECTIVE_THRESHOLDS
-        
-        # Get statistics for this pollutant and year
-        statistics = Statistics(cursor)
-        
-        # Objective type to protection target mapping
-        OBJECTTYPE_TO_PROTECTION = {
-            'LV': 'Health',
-            'ALT': 'Health',
-            'INT': 'Health',
-            'TV': 'Health',
-            'LTO': 'Health',
-            'CL': 'Vegetation',
-            'ECO': 'Health',
-            'ERT': 'Health',
-            'MO': 'Health'
-        }
-        
-        # Get all aggregation processes for this pollutant from thresholds
-        results = []
-        
-        if pollutant in DIRECTIVE_THRESHOLDS:
-            for objecttype, objectives in DIRECTIVE_THRESHOLDS[pollutant].items():
-                for obj_name, obj_data in objectives.items():
-                    if directive in obj_data:
-                        stat = obj_data['statistic']
-                        
-                        # Skip if filtering by specific aggregation process
-                        if aggregation_process and stat != aggregation_process:
-                            continue
-                        
-                        try:
-                            # Generate statistics
-                            stats_data = statistics.generate(stat, pollutant, year)
-                            
-                            threshold = obj_data[directive]
-                            
-                            # Evaluate each sampling point
-                            for row in stats_data:
-                                exceeded = False
-                                if threshold['operator'] == '>':
-                                    exceeded = row['value'] > threshold['value']
-                                elif threshold['operator'] == '>=':
-                                    exceeded = row['value'] >= threshold['value']
-                                elif threshold['operator'] == '<':
-                                    exceeded = row['value'] < threshold['value']
-                                elif threshold['operator'] == '<=':
-                                    exceeded = row['value'] <= threshold['value']
-                                
-                                results.append({
-                                    'sampling_point_id': row['spo'],
-                                    'sampling_point_code': row.get('code', row['spo']),
-                                    'station': row.get('station', ''),
-                                    'eoi': row.get('eoi', ''),
-                                    'network': row.get('network', ''),
-                                    'pollutant': pollutant,
-                                    'protection_target': OBJECTTYPE_TO_PROTECTION.get(objecttype, 'Health'),
-                                    'objecttype': objecttype,
-                                    'objective': obj_name,
-                                    'statistic': stat,
-                                    'year': year,
-                                    'directive': directive,
-                                    'threshold_value': threshold['value'],
-                                    'threshold_operator': threshold['operator'],
-                                    'measured_value': row['value'],
-                                    'coverage': row.get('coverage'),
-                                    'exceeded': exceeded
-                                })
-                        except Exception as e:
-                            # Log but continue with other statistics
-                            print(f"Error evaluating {stat}: {e}")
-                            continue
-    
-    return jsonify(results), 200
+        results = Exceedances(cursor).evaluate_points(pollutant, directive, int(year),
+                                                      aggregation_process)
+
+    return jsonify(Q.only_rows_with_access(results, 'sampling_point_id')), 200
 
 
 @exceedances_endpoint.route('/api/data/exceedances/evaluate/regime', methods=['POST'])
@@ -317,7 +251,8 @@ def evaluate_regime():
         result = exc.evaluate_regime(
             model.regime_id,
             model.year,
-            model.directive
+            model.directive,
+            visible=Q.only_rows_with_access
         )
     
     return jsonify(result), 200

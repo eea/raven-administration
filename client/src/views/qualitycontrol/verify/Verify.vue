@@ -207,7 +207,7 @@ const onContextMenuAction = async ({ action, data }) => {
     await Promise.resolve(
       entry.hook.onSelect(entry.item, {
         row: selected.value,
-        year: parseInt(year.value),
+        year: parseInt(selected.value.year),
         reload: load,
         showMessage: (msg, type) => Eventy.showHideMessage(msg, type || "success")
       })
@@ -217,7 +217,7 @@ const onContextMenuAction = async ({ action, data }) => {
 
 const onSetLevel = async (level) => {
   Eventy.showMessage("Setting verification flag. Please wait", "loading");
-  const data = { sampling_point_id: selected.value.id, year: year.value, month: selected.value.month, level: level };
+  const data = { sampling_point_id: selected.value.id, year: selected.value.year, month: selected.value.month, level: level };
   await Service.flag(data);
   await load();
   Eventy.showHideMessage("Verification flag updated", "success");
@@ -227,7 +227,7 @@ const onShowHistory = () => {
   const row = selected.value;
   if (!row?.id) return;
   const m = parseInt(row.month);
-  const y = parseInt(year.value);
+  const y = parseInt(row.year);
   const fromDt = `${y}-${String(m).padStart(2, "0")}-01 00:00`;
   const nextMonth = m === 12 ? `${y + 1}-01-01 00:00` : `${y}-${String(m + 1).padStart(2, "0")}-01 00:00`;
   // The popup fetches and pages itself, so there is no pre-fetch to wait on and no

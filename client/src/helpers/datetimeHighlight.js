@@ -1,3 +1,5 @@
+import { escapeHtml } from "./utils";
+
 // Maps eea_times.notation → datetime granularity
 const TIMESTEP_GRANULARITY = {
   hour:      "hour",
@@ -50,9 +52,9 @@ const RANGES = { year: [0, 4], month: [5, 7], day: [8, 10], hour: [11, 13] };
 export function highlightDatetime(datetime, granularity) {
   if (!datetime) return "";
   const range = granularity && RANGES[granularity];
-  if (!range) return datetime;
+  if (!range) return escapeHtml(datetime);
   const [s, e] = range;
-  return `${datetime.slice(0, s)}<strong style="font-size:1.1em">${datetime.slice(s, e)}</strong>${datetime.slice(e)}`;
+  return `${escapeHtml(datetime.slice(0, s))}<strong style="font-size:1.1em">${escapeHtml(datetime.slice(s, e))}</strong>${escapeHtml(datetime.slice(e))}`;
 }
 
 // AG-Grid cellRenderer factory.

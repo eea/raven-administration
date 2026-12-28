@@ -77,6 +77,13 @@ export const columns = [
     }
   },
   {
+    headerName: "Unit",
+    field: "threshold_unit",
+    filter: "agTextColumnFilter",
+    sortable: true,
+    width: 90
+  },
+  {
     headerName: "Data Coverage",
     field: "coverage",
     filter: "agNumberColumnFilter",
@@ -98,9 +105,11 @@ export const columns = [
     cellRenderer: (params) => {
       if (params.value === true) {
         return '<span class="px-2 py-1 rounded text-xs bg-nord11/20 border border-nord11  font-semibold">Yes</span>';
-      } else {
+      } else if (params.value === false) {
         return '<span class="px-2 py-1 rounded text-xs bg-nord14/20 border border-nord14  font-semibold">No</span>';
       }
+      // Neither: no value for the year, or too little data to show compliance.
+      return '<span class="px-2 py-1 rounded text-xs bg-nord4/40 border border-nord4  font-semibold">Unknown</span>';
     }
   }
 ];

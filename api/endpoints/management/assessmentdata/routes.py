@@ -142,8 +142,10 @@ def assessmentdata():
                    ad.assessmenttype,
                    COALESCE(NULLIF(t.notation, ''), t.label) AS assessment_type,
                    ad.assessmentmethodedescription,
-                   ad.from_time,
-                   ad.to_time,
+                   -- As text: a timestamp is sent as GMT, and the forms then showed and
+                   -- saved it shifted by the browser's offset.
+                   to_char(ad.from_time, 'YYYY-MM-DD HH24:MI') AS from_time,
+                   to_char(ad.to_time, 'YYYY-MM-DD HH24:MI') AS to_time,
                    -- _method_mismatch, for rows written before it was enforced: they
                    -- are flagged on screen rather than changed, and editing one makes
                    -- the operator settle it.
@@ -290,7 +292,8 @@ def assessmentdata_candidates():
         # data page would not.
         cursor.execute("""
             SELECT sp.id, st.name AS station_name, sp.sampling_point_reference_id,
-                   sp.from_time, sp.to_time
+                   to_char(sp.from_time, 'YYYY-MM-DD HH24:MI') AS from_time,
+                   to_char(sp.to_time, 'YYYY-MM-DD HH24:MI') AS to_time
             FROM sampling_points sp
             LEFT JOIN stations st ON st.id = sp.station_id
             WHERE sp.pollutant_id = %(pollutant)s

@@ -5,6 +5,7 @@ import { ref, watch, computed } from "vue";
 import { themeQuartz } from "ag-grid-community";
 import CMenu from "./CMenu.vue";
 import { rowsToCsv, columnHeadersToCsv, copyToClipboard, copyCellValue } from "../helpers/utilsCopy.js";
+import { escapeHtml } from "../helpers/utils.js";
 import { numericAwareComparator } from "../helpers/gridSort.js";
 import IconCopy from "~icons/ic/twotone-content-copy";
 // import IconCopyCell from "~icons/ic/twotone-content-copy";
@@ -94,12 +95,16 @@ const highlightRenderer = (params) => {
   // Show the column's valueFormatter output when it has one; sorting still uses the raw value.
   const value = params.valueFormatted ?? params.value ?? "";
   const keyword = props.searchWord || "";
-  if (!keyword) return value;
+  // The grid renders a returned string as HTML, so stored text must be escaped.
+  if (!keyword) return escapeHtml(value);
 
-  const regex = new RegExp(`(${keyword})`, "gi");
-  const highlighted = value.toString().replace(regex, `<span style="background: yellow">$1</span>`);
-
-  return highlighted;
+  // Split on the keyword as plain text (odd parts are the matches), then escape each part.
+  const regex = new RegExp(`(${keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "gi");
+  return value
+    .toString()
+    .split(regex)
+    .map((part, i) => (i % 2 ? `<span style="background: yellow">${escapeHtml(part)}</span>` : escapeHtml(part)))
+    .join("");
 };
 
 const emit = defineEmits(["on-double-click", "selection-changed", "grid-ready", "first-data-rendered", "context-menu-action"]);

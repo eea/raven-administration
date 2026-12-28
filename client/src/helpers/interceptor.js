@@ -31,7 +31,8 @@ const Interceptor = {
           // Back to the page the session ended on once signed in again.
           Auth.signout();
           window.location.href = Auth.loginUrl();
-        } else if (error.response && 403 === error.response.status) {
+        } else if (error.response && 403 === error.response.status && window.location.pathname !== "/forbidden") {
+          // Not when already there: a refused call made by that page would reload it forever.
           window.location.href = "/forbidden";
         } else if (error.response && 404 === error.response.status && !error.response.request.responseURL.toLowerCase().includes("api")) {
           window.location.href = "/notfound";

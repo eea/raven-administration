@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, watch } from "vue";
 import Service from "./service";
 import Eventy from "../../../helpers/eventy";
+import Auth from "../../../helpers/auth";
 import CommonLayout from "../../../components/CommonLayout.vue";
 import ToolBar from "../../../components/ToolBar.vue";
 import Container from "../../../components/Container.vue";
@@ -77,6 +78,7 @@ const recalc = ref(null);
 // perfectly healthy as a database and still produce a submission Reportnet 3
 // rejects, and this is the page where that submission gets built.
 const upgrade = ref(null);
+const claims = Auth.claims();
 
 onMounted(async () => {
   try {
@@ -86,8 +88,8 @@ onMounted(async () => {
       Service.tables(),
       // Informational, so a failure here must not stop the export list rendering.
       Service.scope().catch(() => null),
-      // Needs the management claim, which an exporting-only user may not have.
-      Service.upgradeTasks().catch(() => null)
+      // Needs management + allnetworks; without them the 403 would leave this page.
+      claims.management && claims.allnetworks ? Service.upgradeTasks().catch(() => null) : null
     ]);
     scope.value = reportingScope;
     upgrade.value = upgradeTasks;

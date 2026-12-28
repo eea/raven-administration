@@ -8,6 +8,7 @@ import DataTable from "../../../components/DataTable.vue";
 import ComplianceFeedback from "../../../components/ComplianceFeedback.vue";
 import HelpText from "../../../components/HelpText.vue";
 import Eventy from "../../../helpers/eventy";
+import { escapeHtml } from "../../../helpers/utils";
 import GenerateRegimes from "../assessmentregimes/GenerateRegimes.vue";
 import LinkedMethods from "../assessmentregimes/LinkedMethods.vue";
 import GenerateAssessmentData from "../assessmentdata/GenerateAssessmentData.vue";
@@ -153,7 +154,6 @@ const regimeLabel = (r) => [r.zone, r.pollutant,
   [r.objective_type, r.protection_target, r.reporting_metric].filter(Boolean).join(" / ")].filter(Boolean).join(" · ");
 
 const pendingDelete = ref(null);
-const escapeHtml = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const deleteText = computed(() => (pendingDelete.value
   ? `<strong>${escapeHtml(regimeLabel(pendingDelete.value))}</strong><br>${escapeHtml(pendingDelete.value.id)}<br><br>` +
     "Its links and compliance rows go with it."

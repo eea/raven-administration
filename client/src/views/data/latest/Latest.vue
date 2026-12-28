@@ -20,7 +20,8 @@ import { ref, computed, onMounted, watch } from "vue";
 
 import { format, sub, add } from "date-fns";
 import Service from "./service";
-import { filterList, downloadCsv } from "../../../helpers/utils";
+import Auth from "../../../helpers/auth";
+import { escapeHtml, filterList, downloadCsv } from "../../../helpers/utils";
 import { highlightDatetime, granularityFromTimestep } from "../../../helpers/datetimeHighlight";
 
 import CommonLayout from "../../../components/CommonLayout.vue";
@@ -38,6 +39,9 @@ const showAqiToggle = ref(false);
 
 const router = useRouter();
 
+// The row menu offers only pages the user may open.
+const claims = Auth.claims();
+
 const columns = ref([]);
 
 // Both dates are endDates in the station network's time zone, which the API sends as
@@ -45,7 +49,7 @@ const columns = ref([]);
 const endDateRenderer = (params) => {
   const html = highlightDatetime(params.value, granularityFromTimestep(params.data?.timestep));
   const tz = params.data?.timezone;
-  return html && tz ? `${html} <span style="color:var(--color-nord3)">${tz}</span>` : html;
+  return html && tz ? `${html} <span style="color:var(--color-nord3)">${escapeHtml(tz)}</span>` : html;
 };
 
 const createColumns = () => {
@@ -75,8 +79,8 @@ const createColumns = () => {
         const level = aqi_type.value === "eea" ? params.data.eea_aqi_level : params.data.local_aqi_level;
         if (!level || level <= 0) return "";
 
-        const color = aqi_type.value === "eea" ? params.data.eea_aqi_color : params.data.local_aqi_color;
-        const desc = aqi_type.value === "eea" ? params.data.eea_aqi_desc : params.data.local_aqi_desc;
+        const color = escapeHtml(aqi_type.value === "eea" ? params.data.eea_aqi_color : params.data.local_aqi_color);
+        const desc = escapeHtml(aqi_type.value === "eea" ? params.data.eea_aqi_desc : params.data.local_aqi_desc);
 
         return `<div class="w-4 h-4 rounded-full" title="${desc}" style="background-color: ${color}BB; border: 1px solid ${color};"></div>`;
       }
@@ -193,11 +197,11 @@ const onGoto = (name) => {
             <icon-plot class="text-nord15 self-center" />
             <div class="self-center ml-1">Plot data</div>
           </div>
-          <div class="pl-2 pr-4 py-1.5 flex cursor-pointer hover:bg-nord6" @click="handleAction('Validate')">
+          <div class="pl-2 pr-4 py-1.5 flex cursor-pointer hover:bg-nord6" v-if="claims.qualitycontrol" @click="handleAction('Validate')">
             <icon-validate class="text-nord12 self-center" />
             <div class="self-center ml-1">Validate data</div>
           </div>
-          <div v-if="!contextData?.row?.is_calculated" class="pl-2 pr-4 py-1.5 flex cursor-pointer hover:bg-nord6" @click="handleAction('Scale')">
+          <div v-if="claims.processing && !contextData?.row?.is_calculated" class="pl-2 pr-4 py-1.5 flex cursor-pointer hover:bg-nord6" @click="handleAction('Scale')">
             <icon-scale class="text-nord10 self-center" />
             <div class="self-center ml-1">Scale data</div>
           </div>

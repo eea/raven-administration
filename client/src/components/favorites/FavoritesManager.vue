@@ -4,6 +4,7 @@ import Popup from "../Popup.vue";
 import Confirm from "../Confirm.vue";
 import Service from "./service";
 import Eventy from "../../helpers/eventy";
+import { escapeHtml } from "../../helpers/utils";
 import IconEdit from "~icons/mdi/pencil-outline";
 import IconDelete from "~icons/mdi/delete-outline";
 import IconCheck from "~icons/mdi/check";
@@ -100,6 +101,6 @@ const onDelete = async () => {
       </div>
     </div>
 
-    <Confirm :show="!!pendingDelete" title="Delete Favorite" :text="`Are you sure you want to delete '${pendingDelete?.name}'?`" @close="pendingDelete = null" @ok="onDelete" />
+    <Confirm :show="!!pendingDelete" title="Delete Favorite" :text="`Are you sure you want to delete '${escapeHtml(pendingDelete?.name)}'?`" @close="pendingDelete = null" @ok="onDelete" />
   </Popup>
 </template>

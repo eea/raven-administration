@@ -123,10 +123,13 @@ const pluginModules = import.meta.glob("../plugins/*/index.js", { eager: true })
 const modules = ref([]);
 const version = ref({ current: "-", isLatest: true });
 const pluginStatus = ref({});
+const onlyEnabledKnown = ref(false);
+const isPluginEnabled = (pid) => pluginStatus.value[pid]?.enabled ?? !onlyEnabledKnown.value;
 // Number of open Finish-the-upgrade tasks; null until known (or if the check fails).
 const upgradeOutstanding = ref(null);
 const user = reactive({ name: "", initials: "" });
 let initialised = false;
+let loadedFor = null;
 
 // A plugin may declare the group permission keys that gate it, via
 // window.__ravenPlugins[id].groupPermissions (the same list the Groups editor
@@ -236,7 +239,7 @@ const getmodules = () => {
     // Plugin-contributed menu groups (build-time)
     ...Object.values(pluginModules).flatMap((m) => {
       const pid = m.pluginId;
-      const isEnabled = pid ? (pluginStatus.value[pid]?.enabled ?? true) : true;
+      const isEnabled = pid ? isPluginEnabled(pid) : true;
       if (!isEnabled || (pid && !isPluginPermitted(pid, jwt))) return [];
       return m.getMenuGroups?.(jwt) ?? m.menuGroups ?? [];
     }),
@@ -245,7 +248,7 @@ const getmodules = () => {
     // of the show-ORing merge below, which would otherwise reveal a core group
     // header — e.g. Management — to a user who lacks the core claim for it.
     ...Object.entries(runtimePlugins).flatMap(([pid, p]) => {
-      const isEnabled = pluginStatus.value[pid]?.enabled ?? true;
+      const isEnabled = isPluginEnabled(pid);
       if (!isEnabled || !isPluginPermitted(pid, jwt)) return [];
       return p.menuGroups ?? [];
     })
@@ -279,10 +282,16 @@ const refresh = () => {
 const loadPluginStatus = async () => {
   if (!Auth.isAuth()) return;
   try {
-    const list = await Get("/api/misc/plugins");
-    pluginStatus.value = Object.fromEntries((list ?? []).map((p) => [p.id, p]));
+    // The full list needs management + allnetworks; asking for it without them is a 403.
+    // Others get the enabled ids, and a plugin that is not among them is disabled.
+    const { management, allnetworks } = Auth.claims();
+    const all = management && allnetworks;
+    const list = await Get(all ? "/api/misc/plugins" : "/api/misc/plugins/enabled");
+    onlyEnabledKnown.value = !all;
+    pluginStatus.value = Object.fromEntries((list ?? []).map((p) => [p.id, all ? p : { ...p, enabled: true }]));
   } catch {
     pluginStatus.value = {};
+    onlyEnabledKnown.value = false;
   }
   refresh();
 };
@@ -309,6 +318,14 @@ const setUpgradeOutstanding = (n) => {
 
 const init = async () => {
   refresh();
+  // Once per sign-in: the next user has other claims, and another answer to both calls.
+  const token = Auth.getToken();
+  if (token === loadedFor) return;
+  loadedFor = token;
+  await Promise.all([loadPluginStatus(), loadUpgradeStatus(), initOnce()]);
+};
+
+const initOnce = async () => {
   if (initialised) return;
   initialised = true;
   Eventy.listen("plugins-updated", loadPluginStatus);
@@ -317,7 +334,6 @@ const init = async () => {
   // Background imports started before a page reload are still followed.
   ImportWatcher.resume();
   version.value = await Version.get();
-  await Promise.all([loadPluginStatus(), loadUpgradeStatus()]);
 };
 
 /** Visible groups with only their visible items. */

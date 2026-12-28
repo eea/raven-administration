@@ -27,14 +27,16 @@ const summary = computed(() => {
     return {
       total: 0,
       exceeded: 0,
-      compliant: 0
+      compliant: 0,
+      unknown: 0
     };
   }
 
   return {
     total: data.value.length,
-    exceeded: data.value.filter((d) => d.exceeded).length,
-    compliant: data.value.filter((d) => !d.exceeded).length
+    exceeded: data.value.filter((d) => d.exceeded === true).length,
+    compliant: data.value.filter((d) => d.exceeded === false).length,
+    unknown: data.value.filter((d) => d.exceeded == null).length
   };
 });
 
@@ -142,6 +144,10 @@ const evaluateExceedances = async () => {
         <div class="flex items-center gap-2">
           <span class="w-3 h-3 rounded-full bg-green-500"></span>
           <span>{{ summary.compliant }} Compliant</span>
+        </div>
+        <div v-if="summary.unknown" class="flex items-center gap-2" title="No value for the year, or nothing over the threshold but less data than the directive asks for">
+          <span class="w-3 h-3 rounded-full bg-gray-400"></span>
+          <span>{{ summary.unknown }} Unknown (too little data)</span>
         </div>
         <div class="text-gray-600">(Total: {{ summary.total }} assessments)</div>
       </div>

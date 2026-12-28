@@ -1,4 +1,4 @@
-from flask import jsonify
+from flask import jsonify, request
 from pydantic import ValidationError
 from werkzeug.exceptions import HTTPException
 
@@ -10,7 +10,9 @@ class Error:
             return jsonify(msg=str(e)), e.code
 
         @app.errorhandler(Exception)
-        def handle_exception(e):
+        def handle_unexpected(e):
+            # The response carries only the message; the traceback is in the log.
+            app.logger.exception("%s %s failed", request.method, request.path)
             return jsonify(msg=str(e)), 500
 
         @app.errorhandler(ValidationError)

@@ -180,12 +180,14 @@ class Importing:
         partner_ids = list({row["primary"] for row in series} | {row["secondary"] for row in series})
         result_ids = [row["result"] for row in series]
 
+        # import_value, not value: process_scaled_values converts, and value already is.
+        # NaN: what an unscaled row could be stored with before 4.502.47 (see __data2io__).
         cursor.execute("""
             SELECT o.sampling_point_id,
                    o.from_time, o.to_time,
-                   COALESCE(o.scaled_value, o.value) AS value,
-                   COALESCE(o.scaled_value, o.value) AS import_value,
-                   COALESCE(o.scaled_value, o.value) AS scaled_value,
+                   COALESCE(NULLIF(o.scaled_value, 'NaN'), o.import_value) AS value,
+                   COALESCE(NULLIF(o.scaled_value, 'NaN'), o.import_value) AS import_value,
+                   COALESCE(NULLIF(o.scaled_value, 'NaN'), o.import_value) AS scaled_value,
                    o.observationverification_id,
                    o.observationvalidity_id
             FROM observations o
@@ -285,6 +287,9 @@ class Importing:
             # Absent (a file without the column) or NaN (a filled or calculated row): NULL.
             dc = row.get('data_capture')
             dc = None if dc is None or pd.isna(dc) else dc
-            si.write(f"{row['sampling_point_id']}\t{row['from_time'].isoformat()}\t{row['to_time'].isoformat()}\t{row['value']}\t{row['observationverification_id']}\t{row['observationvalidity_id']}\t{row['import_value']}\t{row['scaled_value']}\t{dc}\n")
+            # pandas turns the None of an unscaled series into NaN when calculated rows are
+            # added. Written as 'nan' it is a numeric NaN, which COALESCE takes for a value.
+            scaled = None if pd.isna(row['scaled_value']) else row['scaled_value']
+            si.write(f"{row['sampling_point_id']}\t{row['from_time'].isoformat()}\t{row['to_time'].isoformat()}\t{row['value']}\t{row['observationverification_id']}\t{row['observationvalidity_id']}\t{row['import_value']}\t{scaled}\t{dc}\n")
         si.seek(0)
         return si

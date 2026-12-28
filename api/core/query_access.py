@@ -41,15 +41,14 @@ class Access:
     def to_stations(station_ids: List) -> bool:
         with CursorFromPool() as cursor:
             sql = f"""
-              select 1
+              select count(*) as n
               from stations s, networks n
               where s.network_id = n.id
               and s.id in %(station_ids)s
               {"" if can_see_all_networks() else "and n.id in %(networkids)s"}      
             """
             cursor.execute(sql, {"station_ids": tuple(station_ids), "networkids": tuple(get_networks())})
-            row = cursor.fetchone()
-            return row != None
+            return cursor.fetchone()["n"] == len(set(station_ids))
 
     @staticmethod
     def to_sampling_point(sampling_point_id: str) -> bool:
@@ -57,8 +56,9 @@ class Access:
 
     @staticmethod
     def to_sampling_points(sampling_point_ids: list) -> bool:
+        """Whether every one of them is accessible (and exists)."""
         ids = Access.only_sampling_points_ids_with_access(sampling_point_ids)
-        return len(ids) > 0
+        return len(ids) == len(set(sampling_point_ids))
 
     @staticmethod
     def to_observing_capability(observing_capability_id: str) -> bool:

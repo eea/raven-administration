@@ -54,7 +54,8 @@ def _parse_area(file, source_epsg=4326, spatial_resolution=None):
                                f'Upload one of: {", ".join(EXTENSIONS)}.')
 
     with tempfile.TemporaryDirectory() as tmpdir:
-        filepath = os.path.join(tmpdir, file.filename)
+        # The client chooses the name: only its last part, or "../x.tif" lands outside.
+        filepath = os.path.join(tmpdir, os.path.basename(file.filename.replace("\\", "/")))
         file.save(filepath)
 
         if filename.endswith(".tif") or filename.endswith(".tiff"):

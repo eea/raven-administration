@@ -1,10 +1,12 @@
 from pandas import DataFrame
+import operator
 import pandas as pd
 import time
 from core.data.processing.common import Common
 from core.printcol import printcol
 
 MISSING = -9900
+OPERATORS = {"+": operator.add, "-": operator.sub, "*": operator.mul, "/": operator.truediv}
 
 
 class Calculating:
@@ -88,18 +90,20 @@ class Calculating:
         return None if val is None or pd.isna(val) else val
 
     @staticmethod
-    def __create_observation__(sampling_point_id, value_pri, value_sec, operator, validate_pri, validate_sec, from_time, to_time):
+    def __create_observation__(sampling_point_id, value_pri, value_sec, op, validate_pri, validate_sec, from_time, to_time):
         if float(value_pri) == MISSING or float(value_sec) == MISSING:
             # A missing input gives a missing result, not arithmetic on -9900.
             return {"sampling_point_id": sampling_point_id, "value": MISSING, "import_value": MISSING, "scaled_value": MISSING, "observationverification_id": 3, "observationvalidity_id": -1, "from_time": from_time, "to_time": to_time}
-        val = eval(str(value_pri) + operator + str(value_sec))
+        val = OPERATORS[op](float(value_pri), float(value_sec))
         is_valid = int(validate_pri) > 0 and int(validate_sec) > 0
         return {"sampling_point_id": sampling_point_id, "value": val, "import_value": val, "scaled_value": val, "observationverification_id": 3, "observationvalidity_id": 1 if is_valid else -1, "from_time": from_time, "to_time": to_time}
 
     @staticmethod
     def __get_all_scaled_value_from_db__(cursor: any, sampling_point_ids, min, max):
+        # import_value, not value: value is already converted to the reported unit, while a
+        # row of the file is not (the order is scale, calculate, convert).
         sql = """
-            select o.sampling_point_id, o.to_time, COALESCE(o.scaled_value, o.value) as value, o.observationvalidity_id
+            select o.sampling_point_id, o.to_time, COALESCE(NULLIF(o.scaled_value, 'NaN'), o.import_value) as value, o.observationvalidity_id
             from observations o
             where o.sampling_point_id in %(s)s
             and o.from_time >=  %(min)s

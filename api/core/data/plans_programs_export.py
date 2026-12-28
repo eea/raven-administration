@@ -30,9 +30,9 @@ from core.data.exceedances import (
     map_assessment_type,
     resolve_aggregation_process,
     _threshold_pollutant,
+    judge,
 )
 from core.data.statistics import Statistics
-from core.eea.assessment_threshold import min_coverage, unit_factor
 from core.reporting.aqr3.yesno import VERDICT, to_code
 
 logger = logging.getLogger(__name__)
@@ -152,9 +152,6 @@ class PlansAndProgramsExport:
         return min(found)[1] if found else None
 
     # Threshold units a sampling point's own concentration unit has to be scaled to.
-    # Counts (days, hours, events) are counted by Statistics in its own fixed level.
-    _CONCENTRATION_UNITS = frozenset({'µg/m³', 'mg/m³', 'ng/m³'})
-
     # Objective types that set no threshold at all, so IsExceedance is X (not
     # applicable): MO, a monitoring objective, is measured and reported but has no
     # limit to exceed. Other regimes Raven holds no threshold for (an AEI, a 2008/50
@@ -207,6 +204,7 @@ class PlansAndProgramsExport:
                'objective': None, 'threshold': None, 'unit': None, 'operator': None,
                'exceeded_by': None, 'exceeded_by_percent': None}
         threshold = self._threshold(pollutant, objective_type, aggregation_process, directive)
+        limit = None
         if threshold:
             out['objective'], out['unit'], limit = threshold
             out['threshold'], out['operator'] = limit['value'], limit['operator']
@@ -217,30 +215,15 @@ class PlansAndProgramsExport:
         stat = (self._point_statistic(aggregation_process, pollutant, year,
                                       row.get('sampling_point_id'))
                 if aggregation_process and pollutant and year else None)
-        if stat is None or stat.get('value') is None:
-            return out
-        # The count statistics report 0 days at 0 % coverage for a point with no data
-        # at all; that is no measurement, not a pollution level of zero.
-        if stat.get('coverage') is not None and float(stat['coverage']) == 0:
-            return out
-
-        value = float(stat['value'])
-        if out['unit'] in self._CONCENTRATION_UNITS:
-            value *= unit_factor(row.get('unit_id'), out['unit'])
-        out['level'] = round(value, 3)
-        if stat.get('coverage') is not None:
-            out['coverage'] = round(float(stat['coverage']), 2)
-
-        if threshold:
-            exceeded = self.exceedances.check_threshold(value, out['threshold'], out['operator'])
-            if exceeded:
-                out['isexceedance'] = 'yes'
-                out['exceeded_by'] = round(value - out['threshold'], 3)
-                if out['threshold']:
-                    out['exceeded_by_percent'] = round(
-                        (value - out['threshold']) / out['threshold'] * 100, 1)
-            elif out['coverage'] is not None and out['coverage'] >= min_coverage(pollutant_id):
-                out['isexceedance'] = 'no'
+        judged = judge(stat, limit, out['unit'], row.get('unit_id'), pollutant_id)
+        out['level'], out['coverage'] = judged['level'], judged['coverage']
+        if limit and judged['verdict'] != 'unknown':
+            out['isexceedance'] = judged['verdict']
+        if judged['verdict'] == 'yes':
+            over = judged['level'] - limit['value']
+            out['exceeded_by'] = round(over, 3)
+            if limit['value']:
+                out['exceeded_by_percent'] = round(over / limit['value'] * 100, 1)
         return out
 
     def export_exceedances(

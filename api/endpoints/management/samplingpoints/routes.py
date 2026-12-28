@@ -191,6 +191,8 @@ def samplingpoints_update():
 
         if not Access.to_sampling_point(model.id):
             raise BadRequest("Access denied for samplingpoint")
+        if not Access.to_station(model.station_id):
+            raise BadRequest("Access denied for station")
 
         model.sampling_point_reference_id = _reference_id(cursor, model)
 
