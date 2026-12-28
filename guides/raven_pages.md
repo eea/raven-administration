@@ -986,7 +986,10 @@ Most pages use the same layout: a toolbar, an AG Grid table and a create/edit di
   - `GET /api/data/statistics/years`.
   - `GET /api/data/statistics/pollutants_and_aggregationprocess` (tables `statistics`, `eea_pollutants`, `eea_aggregationprocess`).
   - `POST /api/data/statistics/values` (computed from `observations`). Results are filtered to the user's networks.
-- **Notes**: statistics are computed on the fly for each year, so several years at once can be slow.
+- **Notes**:
+  - Statistics are computed on the fly for each year, so several years at once can be slow.
+  - AOT40 is scaled to the possible hours of the period: measured AOT40 × possible hours / valid hours.
+  - Hours are counted on hourly means, also for series with shorter steps.
 
 
 ---
@@ -1020,6 +1023,8 @@ Most pages use the same layout: a toolbar, an AG Grid table and a create/edit di
   - Further endpoints `/evaluate/regime`, `/regimes` and `/sampling_points` exist but this page does not use them.
 - **Notes**:
   - There is no CSV button on this page. Copy from the grid instead.
+  - A level is rounded once, half up, to the limit's decimals before it is compared (Decision 2011/850/EU, Annex I): 20.4 is not above 20, 20.5 is. The grid shows the level before that rounding.
+  - Ozone over three years needs one valid year, AOT40 over five years three; the average is over the valid years.
   - Users limited to some networks see those networks' sampling points.
   - Metals and BaP are evaluated for the PM10 fraction; deposition, PM2.5 and TSP series are left out.
   - This is the per-station evaluation. The zone/regime-based compliance used for reporting is the CAM recalculation on Dataflow.

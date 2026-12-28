@@ -25,6 +25,8 @@ missing years could not change the outcome (three years already above, say).
 from dataclasses import dataclass
 from typing import Optional
 
+from core.eea.rounding import decimals, exceeds
+
 # eea_pollutants ids (the vocabulary's numeric pollutant codes).
 SO2, PM10, O3, NO2, NOX, CO, C6H6, PM25 = 1, 5, 7, 8, 9, 10, 20, 6001
 PB, CD, NI, AS, BAP = 5012, 5014, 5015, 5018, 5029
@@ -163,7 +165,7 @@ def _exceeds(threshold, value, limit):
         return False
     if threshold.allowed is not None:
         return value > threshold.allowed
-    return value > limit
+    return exceeds(value, limit)
 
 
 def _level(threshold, stat):
@@ -300,8 +302,8 @@ _STATISTIC_SQL = {
            AND val IS NOT NULL AND cov >= %(coverage)s""",
     DAYS_ABOVE: """
         SELECT sampling_point_id, extract(year FROM "time")::int AS year,
-               count(*) FILTER (WHERE val > %(upper)s) AS stat,
-               count(*) FILTER (WHERE val > %(lower)s) AS stat_lower
+               count(*) FILTER (WHERE round((val * %(factor)s)::numeric, %(upper_dec)s) > %(upper)s) AS stat,
+               count(*) FILTER (WHERE round((val * %(factor)s)::numeric, %(lower_dec)s) > %(lower)s) AS stat_lower
           FROM observations_day
          WHERE sampling_point_id = ANY(%(points)s)
            AND "time" >= make_date(%(first)s, 1, 1) AND "time" < make_date(%(last)s + 1, 1, 1)
@@ -309,8 +311,8 @@ _STATISTIC_SQL = {
          GROUP BY 1, 2""",
     DMAX8H_DAYS_ABOVE: """
         SELECT sampling_point_id, extract(year FROM "time")::int AS year,
-               count(*) FILTER (WHERE val > %(upper)s) AS stat,
-               count(*) FILTER (WHERE val > %(lower)s) AS stat_lower
+               count(*) FILTER (WHERE round((val * %(factor)s)::numeric, %(upper_dec)s) > %(upper)s) AS stat,
+               count(*) FILTER (WHERE round((val * %(factor)s)::numeric, %(lower_dec)s) > %(lower)s) AS stat_lower
           FROM observations_day_8hmax
          WHERE sampling_point_id = ANY(%(points)s)
            AND "time" >= make_date(%(first)s, 1, 1) AND "time" < make_date(%(last)s + 1, 1, 1)
@@ -319,8 +321,8 @@ _STATISTIC_SQL = {
     # No pre-aggregate counts hours; the observations are read for these points only.
     HOURS_ABOVE: """
         SELECT sampling_point_id, extract(year FROM hour)::int AS year,
-               count(*) FILTER (WHERE val > %(upper)s) AS stat,
-               count(*) FILTER (WHERE val > %(lower)s) AS stat_lower
+               count(*) FILTER (WHERE round((val * %(factor)s)::numeric, %(upper_dec)s) > %(upper)s) AS stat,
+               count(*) FILTER (WHERE round((val * %(factor)s)::numeric, %(lower_dec)s) > %(lower)s) AS stat_lower
           FROM (SELECT sampling_point_id, date_trunc('hour', from_time) AS hour,
                        avg(value) FILTER (WHERE observationvalidity_id >= 1) AS val
                   FROM observations
@@ -375,8 +377,9 @@ def yearly_statistics(cursor, zone_id, threshold, year):
         params = {'points': points, 'first': year - YEARS, 'last': year - 1,
                   'coverage': MIN_COVERAGE_SAMPLED if threshold.pollutant_id in _SAMPLED
                   else MIN_COVERAGE,
-                  # Counted in the points' own unit.
-                  'upper': threshold.upper / factor, 'lower': lower / factor}
+                  # Counted in the threshold's unit, rounded to its decimals.
+                  'factor': factor, 'upper': threshold.upper, 'lower': lower,
+                  'upper_dec': decimals(threshold.upper), 'lower_dec': decimals(lower)}
 
         cursor.execute(_COVERED, params)
         covered = {(row['sampling_point_id'], row['year']) for row in cursor.fetchall()}

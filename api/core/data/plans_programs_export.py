@@ -26,7 +26,6 @@ from core.data.exceedances import (
     Exceedances,
     ASSESSMENT_TYPE_MAPPING,
     DIRECTIVE_THRESHOLDS,
-    get_pollutant_eea_code,
     map_assessment_type,
     resolve_aggregation_process,
     _threshold_pollutant,
@@ -781,9 +780,6 @@ class PlansAndProgramsExport:
             # row's area, so it is linked. persist_compliance keeps a typed SRSId over it.
             srs_id = self._existing_srs_id(row, method_id, pollutant_id, reportingyear)
 
-            # Get EEA pollutant code
-            air_pollutant_code = get_pollutant_eea_code(pollutant)
-            
             # Map assessment type
             assessment_type = map_assessment_type(row.get('assessment_type_notation', ''))
 
@@ -875,7 +871,7 @@ class PlansAndProgramsExport:
                 "pollutant": {
                     "notation": pollutant,
                     "label": row.get('regime_pollutant_label') or row['pollutant_label'],
-                    "eea_code": air_pollutant_code
+                    "eea_code": pollutant_id
                 },
                 "threshold": {
                     "objective": evaluated['objective'],

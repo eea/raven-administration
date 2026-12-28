@@ -196,7 +196,7 @@ def get_export_info():
             "documentation": "https://docs.raven-aq.eu/api/exports/plans-and-programs"
         }
     """
-    from core.data.exceedances import POLLUTANT_EEA_CODES
+    from core.data.exceedances import DIRECTIVE_THRESHOLDS
     
     return jsonify({
         "success": True,
@@ -204,7 +204,7 @@ def get_export_info():
         "method": "POST",
         "description": "Export exceedances formatted for EEA Plans & Programs (Flow H-K)",
         "supported_directives": ["2008/50", "2024/2881", "WHO"],
-        "supported_pollutants": sorted(list(POLLUTANT_EEA_CODES.keys())),
+        "supported_pollutants": sorted(DIRECTIVE_THRESHOLDS),
         "supported_assessment_types": ["fixed", "indicative", "modelling"],
         "authentication": {
             "required": True,

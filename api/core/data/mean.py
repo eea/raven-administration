@@ -641,169 +641,61 @@ class Mean:
 
     @staticmethod
     def Aot40Vegetation():
-        sql = """
-            WITH timevalues as 
-            (
-                SELECT 
-                    o.from_time, o.to_time, o.sampling_point_id,
-                    CASE 
-                        WHEN o.observationverification_id <= %(verificationFlag)s AND (o.observationvalidity_id in (1,2,3,4) or %(useInvalidValues)s) AND (o.value != -9900) THEN  o.value
-                        ELSE NULL 
-                    END val
-                FROM
-                    observations o 
-                WHERE 1=1 
-                AND o.from_time >= %(fromTime)s
-                AND o.from_time < %(toTime)s
-                AND o.sampling_point_id IN %(ids)s
-                AND to_char(o.from_time, 'MM') IN ('05', '06', '07')
-		        AND to_char(o.from_time, 'HH24') IN ('08', '09', '10','11','12','13','14','15','16','17','18','19')
-            ),
-            timeseries as
-            (
-                select sp.id as "sampling_point_id", tm.timestep
-                from sampling_points SP, eea_times TM
-                WHERE SP.time_resolution_id = TM.id
-            )
-            SELECT
-                to_char (HOURCOUNT.DATETIME, 'YYYY-MM-DD HH24:MI:SS') as "datetime",
-                CASE 
-                WHEN ROUND(HOURCOUNT / (1104/((3600/HOURCOUNT.timestep))) * 100) < %(coverage)s  THEN NULL
-                ELSE  
-                    CASE
-                        WHEN HOURCOUNT < 100*(1104/((3600/HOURCOUNT.timestep)))/100 THEN ROUND(val*(1104/((3600/HOURCOUNT.timestep)))/HOURCOUNT,%(fraction)s)::double PRECISION
-                        ELSE ROUND(val,%(fraction)s)::double PRECISION
-                    END 
-                END "value",
-                ROUND(val,%(fraction)s)::double PRECISION "actual_value",
-                CASE 
-                WHEN ROUND(HOURCOUNT / (1104/((3600/HOURCOUNT.timestep))) * 100) >= %(coverage)s THEN ROUND(val*(2196/((3600/HOURCOUNT.timestep)))/HOURCOUNT,%(fraction)s)::double PRECISION
-                ELSE NULL END "EstVal",
-                ROUND(HOURCOUNT / (1104/((3600/HOURCOUNT.timestep))) * 100) "coverage",
-                HOURCOUNT "cnt",
-                HOURCOUNT.sampling_point_id "sampling_point_id",
-                9 "meantype",
-                'aot40 vegetation' as "meantype_string"
-            FROM   
-            timeseries TS,             
-            (
-                SELECT 
-                    DATE_TRUNC('year',TE.from_time) DATETIME,
-                    COUNT(TE.val) HOURCOUNT,
-                    TE.sampling_point_id,    
-                    MAX(TS.timestep) timestep    
-                FROM
-                    TIMEVALUES TE, timeseries TS
-                WHERE 1=1               
-                AND TE.sampling_point_id = TS.sampling_point_id     
-                GROUP BY TE.sampling_point_id, DATE_TRUNC('year',TE.from_time)
-            ) HOURCOUNT 
-            LEFT OUTER JOIN
-            (
-                SELECT 
-                    DATE_TRUNC('year',TE.from_time) DATETIME, 
-                    SUM(TE.val - 80) val,            
-                    COUNT(TE.val) EXCEEDANCES,
-                    TE.sampling_point_id        
-                FROM
-                (
-                    SELECT 
-                        TE.from_time, TE.sampling_point_id,
-                        CASE WHEN (TE.val - 80) > 0 THEN TE.val ELSE NULL END val
-                    FROM TIMEVALUES TE                            
-                ) TE
-                WHERE 1=1                    
-                GROUP BY TE.sampling_point_id, DATE_TRUNC('year',TE.from_time)
-            ) C ON HOURCOUNT.DATETIME = C.DATETIME
-            WHERE 1=1
-            AND C.sampling_point_id = HOURCOUNT.sampling_point_id
-            AND C.sampling_point_id = TS.sampling_point_id
-            ORDER BY C.sampling_point_id, HOURCOUNT.DATETIME
-        """
-        return sql
+        return Mean.__aot40__("05,06,07", 1104, 9, "aot40 vegetation")
 
     @staticmethod
     def Aot40ForestProtection():
-        sql = """
-            WITH timevalues as 
+        return Mean.__aot40__("04,05,06,07,08,09", 2196, 10, "aot40 forest")
+
+    @staticmethod
+    def __aot40__(months, possible_hours, meantype, name):
+        """Sum of hourly means above 80, 08-20, scaled to the possible hours of the period.
+
+        2008/50/EC Annex VII A.2: measured AOT40 x possible hours / measured hours. The
+        observations_aot40v and _aot40f views use the same rule (migration 048). Series
+        with steps longer than an hour have no AOT40.
+        """
+        months = ",".join(f"'{m}'" for m in months.split(","))
+        return f"""
+            WITH hourly AS
             (
-                SELECT 
-                    o.from_time, o.to_time, o.sampling_point_id,
-                    CASE 
-                        WHEN o.observationverification_id <= %(verificationFlag)s AND (o.observationvalidity_id in (1,2,3,4) or %(useInvalidValues)s)  AND (o.value != -9900) THEN  o.value
-                        ELSE NULL 
-                    END val
-                FROM
-                    observations o 
-                WHERE 1=1  
-                AND o.from_time >= %(fromTime)s
+                SELECT o.sampling_point_id, DATE_TRUNC('hour', o.from_time) datetime, AVG(o.value) val
+                FROM observations o
+                JOIN sampling_points SP ON SP.id = o.sampling_point_id
+                JOIN eea_times TM ON TM.id = SP.time_resolution_id
+                WHERE o.from_time >= %(fromTime)s
                 AND o.from_time < %(toTime)s
                 AND o.sampling_point_id IN %(ids)s
-                AND to_char(o.from_time, 'MM') IN ('04', '05', '06', '07', '08', '09')
-		        AND to_char(o.from_time, 'HH24') IN ('08', '09', '10','11','12','13','14','15','16','17','18','19')
+                AND TM.timestep <= 3600
+                AND to_char(o.from_time, 'MM') IN ({months})
+                AND to_char(o.from_time, 'HH24') BETWEEN '08' AND '19'
+                AND o.observationverification_id <= %(verificationFlag)s
+                AND (o.observationvalidity_id in (1,2,3,4) or %(useInvalidValues)s)
+                AND o.value != -9900
+                GROUP BY o.sampling_point_id, DATE_TRUNC('hour', o.from_time), TM.timestep
+                HAVING COUNT(*) >= 0.75 * 3600 / TM.timestep
             ),
-            timeseries as
+            yearly AS
             (
-                select sp.id as "sampling_point_id", tm.timestep
-                from sampling_points SP,  eea_times TM
-                WHERE SP.time_resolution_id = TM.id
+                SELECT sampling_point_id, DATE_TRUNC('year', datetime) datetime,
+                    SUM(GREATEST(val - 80, 0)) val, COUNT(*) cnt,
+                    ROUND(COUNT(*) * 100.0 / {possible_hours}) coverage
+                FROM hourly
+                GROUP BY sampling_point_id, DATE_TRUNC('year', datetime)
             )
             SELECT
-                to_char (HOURCOUNT.DATETIME, 'YYYY-MM-DD HH24:MI:SS') as "datetime", 
-                CASE 
-                WHEN ROUND(HOURCOUNT / (2196/((3600/HOURCOUNT.timestep))) * 100) < %(coverage)s  THEN NULL
-                ELSE  
-                    CASE
-                        WHEN HOURCOUNT < 100*(2196/((3600/HOURCOUNT.timestep)))/100 THEN ROUND(val*(2196/((3600/HOURCOUNT.timestep)))/HOURCOUNT,%(fraction)s)::double PRECISION
-                        ELSE ROUND(val,%(fraction)s)::double PRECISION
-                    END 
-                END "value",
-                ROUND(val,%(fraction)s)::double PRECISION "actual_value",
-                CASE 
-                WHEN ROUND(HOURCOUNT / (2196/((3600/HOURCOUNT.timestep))) * 100) >= %(coverage)s THEN ROUND(val*(2196/((3600/HOURCOUNT.timestep)))/HOURCOUNT,%(fraction)s)::double PRECISION
-                ELSE NULL END "EstVal",
-                ROUND(HOURCOUNT / (2196/((3600/HOURCOUNT.timestep))) * 100) "coverage",
-                HOURCOUNT "cnt",
-                HOURCOUNT.sampling_point_id "sampling_point_id",
-                10 "meantype",
-                'aot40 forest' as "meantype_string"
-            FROM   
-            timeseries TS,             
-            (
-                SELECT 
-                    DATE_TRUNC('year',TE.from_time) DATETIME,
-                    COUNT(TE.val) HOURCOUNT,
-                    TE.sampling_point_id,  
-                    MAX(TS.timestep) timestep    
-                FROM
-                    TIMEVALUES TE, timeseries TS
-                WHERE 1=1               
-                AND TE.sampling_point_id = TS.sampling_point_id     
-                GROUP BY TE.sampling_point_id, DATE_TRUNC('year',TE.from_time)
-            ) HOURCOUNT 
-            LEFT OUTER JOIN
-            (
-                SELECT 
-                    DATE_TRUNC('year',TE.from_time) DATETIME, 
-                    SUM(TE.val - 80) val,            
-                    COUNT(TE.val) EXCEEDANCES,
-                    TE.sampling_point_id        
-                FROM
-                (
-                    SELECT 
-                        TE.from_time, TE.sampling_point_id,
-                        CASE WHEN (TE.val - 80) > 0 THEN TE.val ELSE NULL END val
-                    FROM TIMEVALUES TE                            
-                ) TE
-                WHERE 1=1                    
-                GROUP BY TE.sampling_point_id, DATE_TRUNC('year',TE.from_time)
-            ) C ON HOURCOUNT.DATETIME = C.DATETIME
-            WHERE 1=1
-            AND C.sampling_point_id = HOURCOUNT.sampling_point_id
-            AND C.sampling_point_id = TS.sampling_point_id
-            ORDER BY C.sampling_point_id, HOURCOUNT.DATETIME
+                to_char (datetime, 'YYYY-MM-DD HH24:MI:SS') as "datetime",
+                CASE WHEN coverage >= %(coverage)s
+                    THEN ROUND(val * {possible_hours} / cnt, %(fraction)s)::double PRECISION END "value",
+                ROUND(val, %(fraction)s)::double PRECISION "actual_value",
+                coverage::double PRECISION "coverage",
+                cnt "cnt",
+                sampling_point_id "sampling_point_id",
+                {meantype} "meantype",
+                '{name}' as "meantype_string"
+            FROM yearly
+            ORDER BY sampling_point_id, datetime
         """
-        return sql
 
     @staticmethod
     def WinterSeason():

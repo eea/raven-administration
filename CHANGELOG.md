@@ -4,6 +4,25 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- **Calculations follow the directives' text (migration 048).** Reported numbers can change:
+  recalculate the compliance table after upgrading.
+  - Rounding: a level is rounded once, half up, to the limit's decimals just before it is
+    compared (Decision 2011/850/EU, Annex I). An NO2 mean of 20.3 is not above 20; 20.5 is.
+    Lead and benzene keep one decimal, and so do As, Cd and BaP under 2024/2881, which
+    prints 6,0, 5,0 and 1,0. The Exceedances page, the compliance table and the proposed
+    assessment threshold classification did not round. Stored levels are not rounded.
+  - AOT40 is scaled to the possible hours of the period (2008/50/EC, Annex VII), not to the
+    rows that happen to be stored; a series never above 80 has 0, not nothing. The five-year
+    mean uses years with at least 85 % of the hours.
+  - Historical showed no AOT40 and 0 % coverage unless every hour was valid.
+  - Ozone days above 120, three-year mean: one valid year is enough (2024/2881, Annex I), and
+    coverage is the share of valid days. A few days a year used to count as full coverage.
+  - "3 days above": the days must follow each other. A missing day used to be skipped.
+  - Series with steps shorter than an hour: averaged to hours before hours are counted, and
+    their yearly coverage is of hours (a complete 10-minute series had 17 %).
+  - Plans & Programs export: `eea_code` is the vocabulary's pollutant code. It was wrong for
+    NO2, O3, NOx and As, and empty for several others.
+
 - **Fixes from the December 2026 audit (migration 047).** Data:
   - Auto validate: flags are no longer lost when a stored value next to the import was
     involved, repeats are counted across imports and in daily and slower series, and a

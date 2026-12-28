@@ -82,4 +82,9 @@ def statistics_values():
         # Apply network filtering
         all_statistics_data = Q.only_rows_with_access(all_statistics_data)
 
+        # Rounded for display only; limits are compared with the full value.
+        for row in all_statistics_data:
+            if row['value'] is not None:
+                row['value'] = round(row['value'], 3)
+
         return jsonify(all_statistics_data)

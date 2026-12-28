@@ -18,9 +18,11 @@ Architecture:
 import logging
 import operator as operators
 import re
+from decimal import Decimal
 from typing import Dict, List, Optional, Any
 from core.data.statistics import Statistics
 from core.eea.assessment_threshold import min_coverage, unit_factor
+from core.eea.rounding import decimals, round_half_up
 
 logger = logging.getLogger(__name__)
 
@@ -386,7 +388,7 @@ DIRECTIVE_THRESHOLDS = {
                 "statistic": "P1Y",
                 "unit": "ng/m³",
                 "2008/50": {"value": 6, "operator": ">"},
-                "2024/2881": {"value": 6, "operator": ">"},
+                "2024/2881": {"value": 6, "operator": ">", "decimals": 1},
                 "WHO": {"value": 6.6, "operator": ">"},
                 "comment": "Annual mean target value: 6 ng/m³ (PM10 fraction)"
             }
@@ -400,7 +402,7 @@ DIRECTIVE_THRESHOLDS = {
                 "statistic": "P1Y",
                 "unit": "ng/m³",
                 "2008/50": {"value": 5, "operator": ">"},
-                "2024/2881": {"value": 5, "operator": ">"},
+                "2024/2881": {"value": 5, "operator": ">", "decimals": 1},
                 "WHO": {"value": 5, "operator": ">"},
                 "comment": "Annual mean target value: 5 ng/m³ (PM10 fraction)"
             }
@@ -428,7 +430,7 @@ DIRECTIVE_THRESHOLDS = {
                 "statistic": "P1Y",
                 "unit": "ng/m³",
                 "2008/50": {"value": 1.0, "operator": ">"},
-                "2024/2881": {"value": 1.0, "operator": ">"},
+                "2024/2881": {"value": 1.0, "operator": ">", "decimals": 1},
                 "WHO": {"value": 0.12, "operator": ">"},
                 "comment": "Annual mean target value: 1 ng/m³ (PM10 fraction)"
             }
@@ -474,52 +476,6 @@ POLLUTANT_URIS = {
 
 # Reverse mapping (URI to notation)
 URI_TO_POLLUTANT = {v: k for k, v in POLLUTANT_URIS.items()}
-
-
-# ============================================================================
-# EEA POLLUTANT CODE MAPPING (for Plans & Programs H-K integration)
-# Maps RAVEN pollutant notations to EEA air pollutant codes
-# Reference: EEA Data Dictionary - Air Quality Pollutant Codes
-# ============================================================================
-
-POLLUTANT_EEA_CODES = {
-    'NO2': 7,       # Nitrogen dioxide
-    'PM10': 5,      # Particulate matter < 10µm
-    'PM2.5': 6001,  # Particulate matter < 2.5µm
-    'PM25': 6001,   # Alias for PM2.5
-    'SO2': 1,       # Sulphur dioxide
-    'O3': 7029,     # Ozone
-    'CO': 10,       # Carbon monoxide
-    'C6H6': 20,     # Benzene
-    'Benzene': 20,  # Alias for C6H6
-    'NOx': 8,       # Nitrogen oxides
-    'Pb': 7012,     # Lead
-    'BaP': 5012,    # Benzo(a)pyrene
-    'As': 20,       # Arsenic
-    'Cd': 21,       # Cadmium
-    'Ni': 22        # Nickel
-}
-
-
-def get_pollutant_eea_code(pollutant: str) -> Optional[int]:
-    """
-    Get EEA air pollutant code for a pollutant notation.
-    
-    Args:
-        pollutant: RAVEN pollutant notation (e.g., 'NO2', 'PM10', 'PM2.5')
-        
-    Returns:
-        EEA code integer, or None if not found
-        
-    Example:
-        >>> get_pollutant_eea_code('NO2')
-        7
-        >>> get_pollutant_eea_code('PM2.5')
-        6001
-        >>> get_pollutant_eea_code('UNKNOWN')
-        None
-    """
-    return POLLUTANT_EEA_CODES.get(pollutant.upper())
 
 
 # ============================================================================
@@ -705,24 +661,30 @@ def judge(stat: Optional[Dict[str, Any]], threshold: Optional[Dict[str, Any]], u
 
     value = float(stat['value'])
     if unit in _CONCENTRATION_UNITS:
-        value *= unit_factor(point_unit, unit)
+        value = round(value * unit_factor(point_unit, unit), 9)   # 9: float noise only
     out['level'] = round(value, 3)
     if stat.get('coverage') is not None:
         out['coverage'] = round(float(stat['coverage']), 2)
 
     if threshold:
-        if check_threshold(value, threshold['value'], threshold['operator']):
+        if check_threshold(value, threshold['value'], threshold['operator'],
+                           threshold.get('decimals', 0)):
             out['verdict'] = 'yes'
         elif out['coverage'] is not None and out['coverage'] >= min_coverage(pollutant_id):
             out['verdict'] = 'no'
     return out
 
 
-def check_threshold(value: float, threshold_value: float, operator: str) -> bool:
-    """Whether `value` is over the threshold, i.e. `value operator threshold_value`."""
+def check_threshold(value: float, threshold_value: float, operator: str, fraction: int = 0) -> bool:
+    """Whether `value operator threshold_value`, with the value rounded first.
+
+    The value is rounded once, half up, to the threshold's decimals or to `fraction` if
+    that is more: see core.eea.rounding.
+    """
     if operator not in _OPERATORS:
         raise ValueError(f"Unknown operator: {operator}")
-    return _OPERATORS[operator](value, threshold_value)
+    limit = Decimal(str(threshold_value))
+    return _OPERATORS[operator](round_half_up(value, max(fraction, decimals(limit))), limit)
 
 
 _OPERATORS = {'>': operators.gt, '>=': operators.ge, '<': operators.lt, '<=': operators.le,

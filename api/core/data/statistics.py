@@ -292,7 +292,7 @@ class Statistics:
             asp.network, asp.eoi, asp.station, asp.code, asp.spo, asp.pollutant,
             %(aggregation_process)s as aggregation_process,
             %(year)s as year,
-            ROUND(AVG(CASE WHEN wd.cov >= 75 THEN wd.val END)::numeric, 3) as value,
+            ROUND(AVG(CASE WHEN wd.cov >= 75 THEN wd.val END)::numeric, 10) as value,
             ROUND((COUNT(CASE WHEN wd.cov >= 75 THEN 1 END)::numeric / ed.total_days) * 100, 2) as coverage
         FROM all_sampling_points asp
         CROSS JOIN expected_days ed
@@ -572,38 +572,6 @@ class Statistics:
         })
         return self.cursor.fetchall()
 
-    def generate_p1y_dmax_above_100(self, pollutant, year):
-        """
-        Count of days where 8-hour daily max exceeds 100 µg/m³ (O3).
-        Uses observations_day_8hmax materialized view.
-        No daily coverage check needed - 8h max already includes coverage validation.
-        """
-        sql = self._get_count_observation_data("observations_day_8hmax", pollutant, "val", ">")
-        self.cursor.execute(sql, {
-            "aggregation_process": "P1Y-dmaxAbove100",
-            "year": year,
-            "pollutant": pollutant,
-            "threshold": 100,
-            "coverage": 0  # No daily coverage requirement - 8h-max has built-in validation
-        })
-        return self.cursor.fetchall()
-
-    def generate_p1y_dmax_above_120(self, pollutant, year):
-        """
-        Count of days where 8-hour daily max exceeds 120 µg/m³ (O3).
-        Uses observations_day_8hmax materialized view.
-        No daily coverage check needed - 8h max already includes coverage validation.
-        """
-        sql = self._get_count_observation_data("observations_day_8hmax", pollutant, "val", ">")
-        self.cursor.execute(sql, {
-            "aggregation_process": "P1Y-dmaxAbove120",
-            "year": year,
-            "pollutant": pollutant,
-            "threshold": 120,
-            "coverage": 0  # No daily coverage requirement - 8h-max has built-in validation
-        })
-        return self.cursor.fetchall()
-
     # ============================================================================
     # Percentile Methods
     # ============================================================================
@@ -628,40 +596,49 @@ class Statistics:
 
     def generate_p3y_dmax_above_120(self, pollutant, year):
         """
-        3-year average of days with 8h-max above 120 µg/m³ (P3Y-dmaxAbove120).
-        Calculates the average count over 3 consecutive years (year-2, year-1, year).
-        Uses observations_day_8hmax materialized view.
-        
+        Days with 8h-max above 120 µg/m³, averaged over 3 years (P3Y-dmaxAbove120).
+
+        Directive (EU) 2024/2881 Annex I Section 2 B, footnote 2 (2008/50/EC Annex VII B,
+        footnote c, says the same): without a full and consecutive set of three years,
+        "valid data for 1 year" is the minimum for the protection of human health.
+
+        A year is valid with 75 % of its days, and a day with 75 % of its 8-hour means. The
+        average is over the valid years. With no valid year it is over the years there are
+        data for: their coverage is below 75 %, so it can show an exceedance but not
+        compliance (Annex V D).
+
         Returns:
-            - value: Average count over 3 years (NULL if insufficient data)
-            - coverage: Percentage of required years available (0-100%, based on 3-year requirement)
+            - value: average count over those years (NULL without data)
+            - coverage: average share of valid days in those years
+            - available_years: how many years were averaged
         """
         sql = f"""
         WITH {self._get_all_sampling_points_cte(pollutant, years_back=2)},
-        yearly_counts AS (
-            SELECT 
-                asp.spo,
-                EXTRACT(YEAR FROM o.time)::INTEGER as year,
-                COUNT(CASE WHEN ROUND(o.val::numeric, 0) > %(threshold)s THEN 1 END) as count_above_120
-            FROM all_sampling_points asp
-            JOIN observations_day_8hmax o ON o.sampling_point_id = asp.spo
-                AND EXTRACT(YEAR FROM o.time) BETWEEN %(year)s - 2 AND %(year)s
+        yearly AS (
+            SELECT
+                o.sampling_point_id as spo,
+                COUNT(*) FILTER (WHERE ROUND(o.val::numeric, 0) > %(threshold)s) as days_above,
+                COUNT(*) * 100.0 / (make_date(y.year + 1, 1, 1) - make_date(y.year, 1, 1)) as coverage
+            FROM generate_series(%(year)s - 2, %(year)s) AS y(year)
+            JOIN observations_day_8hmax o
+                ON o.time >= make_date(y.year, 1, 1) AND o.time < make_date(y.year + 1, 1, 1)
                 AND o.val IS NOT NULL
-            GROUP BY asp.spo, EXTRACT(YEAR FROM o.time)
+                AND o.cov >= %(coverage)s
+            WHERE o.sampling_point_id IN (SELECT spo FROM all_sampling_points)
+            GROUP BY o.sampling_point_id, y.year
+        ),
+        used AS (
+            SELECT *, coverage >= %(coverage)s as valid,
+                   BOOL_OR(coverage >= %(coverage)s) OVER (PARTITION BY spo) as any_valid
+            FROM yearly
         ),
         aggregated AS (
-            SELECT 
-                spo,
-                COUNT(DISTINCT year) as years_with_data,
-                CASE 
-                    WHEN COUNT(DISTINCT year) = 3 THEN 
-                        ROUND(AVG(count_above_120), 1)
-                    ELSE NULL
-                END as avg_count
-            FROM yearly_counts
+            SELECT spo, AVG(days_above) as avg_count, AVG(coverage) as coverage, COUNT(*) as years
+            FROM used
+            WHERE valid OR NOT any_valid
             GROUP BY spo
         )
-        SELECT 
+        SELECT
             asp.network,
             asp.eoi,
             asp.station,
@@ -670,8 +647,9 @@ class Statistics:
             asp.pollutant,
             %(aggregation_process)s as aggregation_process,
             %(year)s as year,
-            aggregated.avg_count as value,
-            ROUND((COALESCE(aggregated.years_with_data, 0)::numeric / 3) * 100, 2) as coverage
+            ROUND(aggregated.avg_count, 1) as value,
+            ROUND(COALESCE(aggregated.coverage, 0), 2) as coverage,
+            COALESCE(aggregated.years, 0) as available_years
         FROM all_sampling_points asp
         LEFT JOIN aggregated ON aggregated.spo = asp.spo
         ORDER BY asp.network, asp.station, asp.spo, asp.pollutant;
@@ -680,9 +658,8 @@ class Statistics:
             "aggregation_process": "P3Y-dmaxAbove120",
             "year": year,
             "pollutant": pollutant,
-            # Was inline in the SQL as `o.val > 120`, the only threshold in this file
-            # that was not a parameter -- which is how it escaped the rounding fix.
-            "threshold": 120
+            "threshold": 120,
+            "coverage": 75
         })
         return self.cursor.fetchall()
 
@@ -933,6 +910,9 @@ class Statistics:
         will be as follows for the target value for the protection of vegetation: 
         valid data for three years.
 
+        A year is valid with 85 % of its possible hours (2024/2881 Annex V B, footnote 1:
+        the requirement applies to the AOT40 period).
+
         Returns ALL sampling points, with value=NULL for insufficient data.
         """
         sql = f"""
@@ -947,13 +927,14 @@ class Statistics:
             JOIN observations_aot40v o ON o.sampling_point_id = asp.spo
                 AND EXTRACT(YEAR FROM o.time) BETWEEN (%(year)s - 4) AND %(year)s
                 AND o.val IS NOT NULL
+                AND o.cov >= %(coverage)s
         ),
         yearly_counts AS (
             SELECT 
                 spo,
                 COUNT(*) as available_years,
                 ARRAY_AGG(data_year ORDER BY data_year) as years_available,
-                ROUND(AVG(annual_value), 3) as five_year_avg,
+                ROUND(AVG(annual_value), 10) as five_year_avg,
                 ROUND(AVG(annual_coverage), 2) as avg_coverage
             FROM aot40_data
             GROUP BY spo
@@ -978,7 +959,8 @@ class Statistics:
         self.cursor.execute(sql, {
             "aggregation_process": "AOT40c-P5Y",
             "year": year,
-            "pollutant": pollutant
+            "pollutant": pollutant,
+            "coverage": 85
         })
         return self.cursor.fetchall()
     # ============================================================================
@@ -1031,7 +1013,7 @@ class Statistics:
             asp.network, asp.eoi, asp.station, asp.spo, asp.pollutant,
             %(aggregation_process)s as aggregation_process,
             %(year)s as year,
-            ROUND(o.{value_column}, 3) as value,
+            o.{value_column} as value,
             ROUND(o.cov, 2) as coverage
         FROM all_sampling_points asp
         LEFT JOIN {table_name} o ON o.sampling_point_id = asp.spo 
@@ -1105,7 +1087,7 @@ class Statistics:
             asp.network, asp.eoi, asp.station, asp.code, asp.spo, asp.pollutant,
             %(aggregation_process)s as aggregation_process,
             %(year)s as year,
-            ROUND(CAST(PERCENTILE_DISC({percentile}) WITHIN GROUP (ORDER BY o.{value_column}) AS numeric), 3) as value,
+            CAST(PERCENTILE_DISC({percentile}) WITHIN GROUP (ORDER BY o.{value_column}) AS numeric) as value,
             ROUND((COUNT(o.{value_column})::numeric / year_info.total_days) * 100, 2) as coverage
         FROM all_sampling_points asp
         CROSS JOIN year_info
@@ -1160,17 +1142,16 @@ class Statistics:
             SELECT 
                 spo,
                 above_threshold,
-                -- Create groups of consecutive days above threshold
-                SUM(CASE WHEN above_threshold = 0 THEN 1 ELSE 0 END) 
-                    OVER (PARTITION BY spo ORDER BY time) as group_id
+                -- Days in a row share date minus position; a missing day breaks the run
+                time::date - (ROW_NUMBER() OVER (PARTITION BY spo ORDER BY time))::int as group_id
             FROM daily_data
+            WHERE above_threshold = 1
         ),
         consecutive_periods AS (
             SELECT 
                 spo,
                 COUNT(*) as consecutive_days
             FROM consecutive_groups
-            WHERE above_threshold = 1
             GROUP BY spo, group_id
             HAVING COUNT(*) >= %(min_consecutive_days)s
         ),
@@ -1206,9 +1187,27 @@ class Statistics:
         })
         return self.cursor.fetchall()
 
+    # The year's valid hourly means of all_sampling_points. Series with shorter steps are
+    # averaged, and an hour needs 75 % of its values (2024/2881 Annex V C).
+    _HOURLY_CTE = """hourly AS (
+            SELECT o.sampling_point_id, date_trunc('hour', o.from_time) as time, AVG(o.value) as value
+            FROM observations o
+            JOIN sampling_points sp ON sp.id = o.sampling_point_id
+            LEFT JOIN eea_times t ON t.id = sp.time_resolution_id
+            WHERE o.sampling_point_id IN (SELECT spo FROM all_sampling_points)
+                AND o.from_time >= make_date(%(year)s, 1, 1)
+                AND o.from_time < make_date(%(year)s + 1, 1, 1)
+                AND o.value IS NOT NULL
+                AND o.observationvalidity_id >= 1
+                AND o.value <> -9900
+            GROUP BY o.sampling_point_id, date_trunc('hour', o.from_time), t.timestep
+            HAVING COUNT(*) >= 0.75 * 3600 / COALESCE(t.timestep, 3600)
+        )"""
+
     def _get_consecutive_hours_sql(self, pollutant):
         sql = f"""
         WITH {self._get_all_sampling_points_cte(pollutant)},
+        {self._HOURLY_CTE},
         hourly_data AS (
             SELECT 
                 asp.network,
@@ -1217,18 +1216,14 @@ class Statistics:
                 asp.code,
                 asp.spo,
                 asp.pollutant,
-                o.from_time as time,
+                o.time,
                 o.value as val,
-                LAG(o.value, 1) OVER (PARTITION BY asp.spo ORDER BY o.from_time) as prev_val_1,
-                LAG(o.value, 2) OVER (PARTITION BY asp.spo ORDER BY o.from_time) as prev_val_2,
-                LAG(o.from_time, 1) OVER (PARTITION BY asp.spo ORDER BY o.from_time) as prev_time_1,
-                LAG(o.from_time, 2) OVER (PARTITION BY asp.spo ORDER BY o.from_time) as prev_time_2
+                LAG(o.value, 1) OVER (PARTITION BY asp.spo ORDER BY o.time) as prev_val_1,
+                LAG(o.value, 2) OVER (PARTITION BY asp.spo ORDER BY o.time) as prev_val_2,
+                LAG(o.time, 1) OVER (PARTITION BY asp.spo ORDER BY o.time) as prev_time_1,
+                LAG(o.time, 2) OVER (PARTITION BY asp.spo ORDER BY o.time) as prev_time_2
             FROM all_sampling_points asp
-            JOIN observations o ON o.sampling_point_id = asp.spo
-                AND EXTRACT(YEAR FROM o.from_time) = %(year)s
-                AND o.value IS NOT NULL
-                AND o.observationvalidity_id >= 1
-                AND o.value <> -9900
+            JOIN hourly o ON o.sampling_point_id = asp.spo
         ),
         consecutive_windows AS (
             SELECT 
@@ -1299,6 +1294,7 @@ class Statistics:
         """
         sql = f"""
         WITH {self._get_all_sampling_points_cte(pollutant)},
+        {self._HOURLY_CTE},
         expected_info AS (
             SELECT 
                 CASE 
@@ -1319,11 +1315,7 @@ class Statistics:
             ROUND((COUNT(o.value)::numeric / expected_info.expected_hours) * 100, 2) as coverage
         FROM all_sampling_points asp
         CROSS JOIN expected_info
-        LEFT JOIN observations o ON o.sampling_point_id = asp.spo 
-            AND EXTRACT(YEAR FROM o.from_time) = %(year)s
-            AND o.value IS NOT NULL
-            AND o.observationvalidity_id >= 1
-            AND o.value <> -9900
+        LEFT JOIN hourly o ON o.sampling_point_id = asp.spo
         GROUP BY asp.network, asp.eoi, asp.station, asp.code, asp.spo, asp.pollutant, expected_info.expected_hours
         ORDER BY asp.network, asp.station, asp.spo, asp.pollutant;
         """

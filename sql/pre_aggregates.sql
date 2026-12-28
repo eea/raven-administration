@@ -6,8 +6,8 @@
 -- every view from observations, which on a large database takes a long time, and
 -- the views are unavailable until it commits.
 --
--- The definitions are the same as migration 025 and schema.sql. Change all three
--- together.
+-- The definitions are the same as in schema.sql and the migrations (025, with the
+-- AOT40 views and raven_coverage() from 048). Change them together.
 -- ===========================================================================
 
 begin;
@@ -64,6 +64,11 @@ begin
         seconds := 86400;
     elsif coverage_type = 'hour' then
         seconds := 3600;
+    end if;
+
+    -- the yearly views count hours, also for series with shorter steps
+    if coverage_type = 'year' and timestep < 3600 then
+        timestep := 3600;
     end if;
 
     if timestep > seconds then
@@ -162,39 +167,37 @@ CREATE UNIQUE INDEX IF NOT EXISTS observations_year_sampling_point_id_time_idx
 ------------------------------------------------------------------------------------
 
 CREATE MATERIALIZED VIEW public.observations_aot40f AS
- WITH timeseries AS (
-         SELECT s.id AS sampling_point_id,
-            t_1.timestep
-           FROM public.sampling_points s,
-            public.eea_times t_1
-          WHERE ((s.time_resolution_id)::text = (t_1.id)::text)
-        )
  SELECT a.sampling_point_id,
     a."time",
-        CASE
-            WHEN (public.raven_coverage(a."time", a.count_valid, t.timestep, 'aot40f'::text) < (100)::numeric) THEN round(((a.val * (a.count_all)::numeric) / (a.count_valid)::numeric), 10)
-            ELSE a.val
-        END AS val,
+    round(a.excess * 2196 / NULLIF(a.count_valid, 0), 10) AS val,
     a.min,
     a.max,
     a.count_all,
     a.count_valid,
     a.count_verified,
-    public.raven_coverage(a."time", a.count_valid, t.timestep, 'aot40f'::text) AS cov,
+    public.raven_coverage(a."time", a.count_valid, 3600, 'aot40f'::text) AS cov,
     now() AS created
-   FROM ( SELECT observations.sampling_point_id,
-            date_trunc('year'::text, observations.from_time) AS "time",
-            round(sum((observations.value - (80)::numeric)) FILTER (WHERE ((observations.observationvalidity_id >= 1) AND ((observations.value - (80)::numeric) > (0)::numeric))), 10) AS val,
-            round(min(observations.value) FILTER (WHERE ((observations.observationvalidity_id >= 1) AND ((observations.value - (80)::numeric) > (0)::numeric))), 10) AS min,
-            round(max(observations.value) FILTER (WHERE ((observations.observationvalidity_id >= 1) AND ((observations.value - (80)::numeric) > (0)::numeric))), 10) AS max,
-            (count(observations.value))::integer AS count_all,
-            (count(observations.value) FILTER (WHERE (observations.observationvalidity_id >= 1)))::integer AS count_valid,
-            (count(*) FILTER (WHERE (observations.observationverification_id = 1)))::integer AS count_verified
-           FROM public.observations
-          WHERE ((to_char(observations.from_time, 'MM'::text) = ANY (ARRAY['04'::text, '05'::text, '06'::text, '07'::text, '08'::text, '09'::text])) AND (to_char(observations.from_time, 'HH24'::text) = ANY (ARRAY['08'::text, '09'::text, '10'::text, '11'::text, '12'::text, '13'::text, '14'::text, '15'::text, '16'::text, '17'::text, '18'::text, '19'::text])))
-          GROUP BY observations.sampling_point_id, (date_trunc('year'::text, observations.from_time))) a,
-    timeseries t
-  WHERE ((a.sampling_point_id)::text = (t.sampling_point_id)::text)
+   FROM ( SELECT hourly.sampling_point_id,
+            date_trunc('year'::text, hourly.datetime) AS "time",
+            sum(GREATEST(hourly.val - 80, 0)) FILTER (WHERE hourly.valid) AS excess,
+            min(hourly.val) FILTER (WHERE hourly.valid AND hourly.val > 80) AS min,
+            max(hourly.val) FILTER (WHERE hourly.valid AND hourly.val > 80) AS max,
+            count(*)::integer AS count_all,
+            (count(*) FILTER (WHERE hourly.valid))::integer AS count_valid,
+            (count(*) FILTER (WHERE hourly.verified))::integer AS count_verified
+           FROM ( SELECT o.sampling_point_id,
+                    date_trunc('hour'::text, o.from_time) AS datetime,
+                    round(avg(o.value) FILTER (WHERE o.observationvalidity_id >= 1), 10) AS val,
+                    (count(o.value) FILTER (WHERE o.observationvalidity_id >= 1)) >= 0.75 * 3600 / t.timestep AS valid,
+                    bool_and(o.observationverification_id = 1) AS verified
+                   FROM public.observations o
+                     JOIN public.sampling_points s ON s.id::text = o.sampling_point_id::text
+                     JOIN public.eea_times t ON t.id::text = s.time_resolution_id::text
+                  WHERE t.timestep <= 3600
+                    AND date_part('month'::text, o.from_time) BETWEEN 4 AND 9
+                    AND date_part('hour'::text, o.from_time) BETWEEN 8 AND 19
+                  GROUP BY o.sampling_point_id, date_trunc('hour'::text, o.from_time), t.timestep) hourly
+          GROUP BY hourly.sampling_point_id, date_trunc('year'::text, hourly.datetime)) a
   WITH DATA;
 
 CREATE UNIQUE INDEX IF NOT EXISTS observations_aot40f_sampling_point_id_time_idx
@@ -203,39 +206,37 @@ CREATE UNIQUE INDEX IF NOT EXISTS observations_aot40f_sampling_point_id_time_idx
 ------------------------------------------------------------------------------------
 
 CREATE MATERIALIZED VIEW public.observations_aot40v AS
- WITH timeseries AS (
-         SELECT s.id AS sampling_point_id,
-            t_1.timestep
-           FROM public.sampling_points s,
-            public.eea_times t_1
-          WHERE ((s.time_resolution_id)::text = (t_1.id)::text)
-        )
  SELECT a.sampling_point_id,
     a."time",
-        CASE
-            WHEN (public.raven_coverage(a."time", a.count_valid, t.timestep, 'aot40v'::text) < (100)::numeric) THEN round(((a.val * (a.count_all)::numeric) / (a.count_valid)::numeric), 10)
-            ELSE a.val
-        END AS val,
+    round(a.excess * 1104 / NULLIF(a.count_valid, 0), 10) AS val,
     a.min,
     a.max,
     a.count_all,
     a.count_valid,
     a.count_verified,
-    public.raven_coverage(a."time", a.count_valid, t.timestep, 'aot40v'::text) AS cov,
+    public.raven_coverage(a."time", a.count_valid, 3600, 'aot40v'::text) AS cov,
     now() AS created
-   FROM ( SELECT observations.sampling_point_id,
-            date_trunc('year'::text, observations.from_time) AS "time",
-            round(sum((observations.value - (80)::numeric)) FILTER (WHERE ((observations.observationvalidity_id >= 1) AND ((observations.value - (80)::numeric) > (0)::numeric))), 10) AS val,
-            round(min(observations.value) FILTER (WHERE ((observations.observationvalidity_id >= 1) AND ((observations.value - (80)::numeric) > (0)::numeric))), 10) AS min,
-            round(max(observations.value) FILTER (WHERE ((observations.observationvalidity_id >= 1) AND ((observations.value - (80)::numeric) > (0)::numeric))), 10) AS max,
-            (count(observations.value))::integer AS count_all,
-            (count(observations.value) FILTER (WHERE (observations.observationvalidity_id >= 1)))::integer AS count_valid,
-            (count(*) FILTER (WHERE (observations.observationverification_id = 1)))::integer AS count_verified
-           FROM public.observations
-          WHERE ((to_char(observations.from_time, 'MM'::text) = ANY (ARRAY['05'::text, '06'::text, '07'::text])) AND (to_char(observations.from_time, 'HH24'::text) = ANY (ARRAY['08'::text, '09'::text, '10'::text, '11'::text, '12'::text, '13'::text, '14'::text, '15'::text, '16'::text, '17'::text, '18'::text, '19'::text])))
-          GROUP BY observations.sampling_point_id, (date_trunc('year'::text, observations.from_time))) a,
-    timeseries t
-  WHERE ((a.sampling_point_id)::text = (t.sampling_point_id)::text)
+   FROM ( SELECT hourly.sampling_point_id,
+            date_trunc('year'::text, hourly.datetime) AS "time",
+            sum(GREATEST(hourly.val - 80, 0)) FILTER (WHERE hourly.valid) AS excess,
+            min(hourly.val) FILTER (WHERE hourly.valid AND hourly.val > 80) AS min,
+            max(hourly.val) FILTER (WHERE hourly.valid AND hourly.val > 80) AS max,
+            count(*)::integer AS count_all,
+            (count(*) FILTER (WHERE hourly.valid))::integer AS count_valid,
+            (count(*) FILTER (WHERE hourly.verified))::integer AS count_verified
+           FROM ( SELECT o.sampling_point_id,
+                    date_trunc('hour'::text, o.from_time) AS datetime,
+                    round(avg(o.value) FILTER (WHERE o.observationvalidity_id >= 1), 10) AS val,
+                    (count(o.value) FILTER (WHERE o.observationvalidity_id >= 1)) >= 0.75 * 3600 / t.timestep AS valid,
+                    bool_and(o.observationverification_id = 1) AS verified
+                   FROM public.observations o
+                     JOIN public.sampling_points s ON s.id::text = o.sampling_point_id::text
+                     JOIN public.eea_times t ON t.id::text = s.time_resolution_id::text
+                  WHERE t.timestep <= 3600
+                    AND date_part('month'::text, o.from_time) BETWEEN 5 AND 7
+                    AND date_part('hour'::text, o.from_time) BETWEEN 8 AND 19
+                  GROUP BY o.sampling_point_id, date_trunc('hour'::text, o.from_time), t.timestep) hourly
+          GROUP BY hourly.sampling_point_id, date_trunc('year'::text, hourly.datetime)) a
   WITH DATA;
 
 CREATE UNIQUE INDEX IF NOT EXISTS observations_aot40v_sampling_point_id_time_idx

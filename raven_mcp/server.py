@@ -194,7 +194,8 @@ def evaluate_exceedances(ctx: Context, year: int, pollutant: str, directive: Dir
                          aggregation_process: Optional[str] = None, exceeded_only: bool = False) -> dict:
     """Compare each sampling point's statistics for a year with the directive's thresholds
     (limit values, target values, alert/information thresholds, ...). One row per sampling point
-    and objective, with measured value, threshold, coverage and whether it was exceeded.
+    and objective, with measured value, threshold, coverage and whether it was exceeded: true,
+    false, or null when there is no value or too little data to tell.
 
     pollutant: pollutant notation, e.g. NO2.
     aggregation_process: only evaluate this statistic, e.g. P1Y.
