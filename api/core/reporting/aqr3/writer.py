@@ -15,6 +15,7 @@ from itertools import count
 from tempfile import SpooledTemporaryFile
 
 from core.database import CursorFromPool, NamedCursorFromPool
+from core.streaming import primed  # noqa: F401  (imported from here by the routes)
 from core.reporting.aqr3.context import build_context
 from core.reporting.aqr3.spec import AQR3_TABLES
 
@@ -109,26 +110,6 @@ def stream_csv(spec, ctx, gzipped=True):
             yield compressor.compress(data) if compressor else data
         if compressor:
             yield compressor.flush()
-
-
-def primed(generator):
-    """Pull the first chunk eagerly, keeping errors on the pre-response side.
-
-    A streamed response commits its status and headers as soon as the first byte
-    is yielded, so a failing query would otherwise reach the client as a
-    truncated 200. Drawing one chunk here means SQL and context errors still
-    raise inside the route and become a normal 500.
-    """
-    try:
-        first = next(generator)
-    except StopIteration:
-        return iter(())
-
-    def chained():
-        yield first
-        yield from generator
-
-    return chained()
 
 
 def build_csv_for(code_or_spec, year=None):

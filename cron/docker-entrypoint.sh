@@ -15,9 +15,6 @@ trap cleanup SIGTERM SIGINT
 echo "Starting Raven Cron Services..."
 echo "================================"
 
-# Create log directory if it doesn't exist
-mkdir -p /var/log/cron
-
 # Test database connection
 echo "Testing database connection..."
 python3 -c "
@@ -54,10 +51,26 @@ echo "Generating crontab from environment configuration..."
 # Load specific environment variables from .env file
 if [ -f /app/.env ]; then
     # Extract only CRON-related variables and remove carriage returns
-    CRON_NOTIFICATIONS_ENABLED=$(grep -E "^CRON_NOTIFICATIONS_ENABLED" /app/.env | cut -d'=' -f2 | tr -d ' \r\n')
-    CRON_NOTIFICATIONS_SCHEDULE=$(grep -E "^CRON_NOTIFICATIONS_SCHEDULE" /app/.env | cut -d'=' -f2- | tr -d '\r')
-    CRON_AGGREGATION_SCHEDULE=$(grep -E "^CRON_AGGREGATION_SCHEDULE" /app/.env | cut -d'=' -f2- | tr -d '\r')
+    CRON_NOTIFICATIONS_ENABLED=$(grep -E "^CRON_NOTIFICATIONS_ENABLED" /app/.env | cut -d'=' -f2 | tr -d " '\"\r\n")
+    CRON_NOTIFICATIONS_SCHEDULE=$(grep -E "^CRON_NOTIFICATIONS_SCHEDULE" /app/.env | cut -d'=' -f2- | tr -d "'\"\r")
+    CRON_AGGREGATION_SCHEDULE=$(grep -E "^CRON_AGGREGATION_SCHEDULE" /app/.env | cut -d'=' -f2- | tr -d "'\"\r")
+else
+    # Kubernetes gives the settings as environment variables, which cron does not pass on
+    # to its jobs. Write them where the jobs look, readable by this user only. They must not
+    # go into the crontab: that is printed below, passwords and all.
+    (umask 077 && python3 -c "
+import os
+from dotenv import set_key
+open('/app/.env', 'w').close()
+for name, value in os.environ.items():
+    if name == 'DB_URI' or name.startswith(('CRON_', 'SMTP_', 'GRAPH_', 'MAIL_')):
+        set_key('/app/.env', name, value)
+")
 fi
+
+# Jobs write to this container's own output, so that 'docker logs' and the cluster's log
+# collection show a failure. It used to go to files that nobody read.
+JOB_OUTPUT=">> /proc/1/fd/1 2>&1"
 
 cat > /tmp/crontab << 'EOF'
 # RAVEN Cron Jobs - Generated from environment variables
@@ -69,7 +82,7 @@ NOTIFICATIONS_SCHEDULE=${CRON_NOTIFICATIONS_SCHEDULE:-"10 * * * *"}
 
 if [ "$NOTIFICATIONS_ENABLED" = "true" ] || [ "$NOTIFICATIONS_ENABLED" = "1" ] || [ "$NOTIFICATIONS_ENABLED" = "yes" ] || [ "$NOTIFICATIONS_ENABLED" = "on" ]; then
     echo "# Run notifications - Schedule: $NOTIFICATIONS_SCHEDULE" >> /tmp/crontab
-    echo "$NOTIFICATIONS_SCHEDULE cd /app && /usr/local/bin/python3 cron/email_when_missing.py >> /var/log/cron/missing_data.log 2>&1" >> /tmp/crontab
+    echo "$NOTIFICATIONS_SCHEDULE cd /app && /usr/local/bin/python3 cron/email_when_missing.py $JOB_OUTPUT" >> /tmp/crontab
     echo "✅ Notifications job enabled with schedule: $NOTIFICATIONS_SCHEDULE"
 else
     echo "⚠️  Notifications job disabled"
@@ -79,7 +92,7 @@ fi
 AGGREGATION_SCHEDULE=${CRON_AGGREGATION_SCHEDULE:-"30 2 * * *"}
 
 echo "# Run aggregation - Schedule: $AGGREGATION_SCHEDULE" >> /tmp/crontab
-echo "$AGGREGATION_SCHEDULE cd /app && /usr/local/bin/python3 cron/refresh_views.py >> /var/log/cron/refresh_views.log 2>&1" >> /tmp/crontab
+echo "$AGGREGATION_SCHEDULE cd /app && /usr/local/bin/python3 cron/refresh_views.py $JOB_OUTPUT" >> /tmp/crontab
 echo "✅ Aggregation job enabled with schedule: $AGGREGATION_SCHEDULE"
 
 # Install the generated crontab
@@ -99,7 +112,7 @@ cron -f &
 CRON_PID=$!
 
 echo "Cron services started successfully!"
-echo "Logs available in /var/log/cron/"
+echo "The jobs log to this output."
 echo "================================"
 
 # Keep the container running

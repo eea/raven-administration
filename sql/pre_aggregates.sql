@@ -185,18 +185,21 @@ CREATE MATERIALIZED VIEW public.observations_aot40f AS
             count(*)::integer AS count_all,
             (count(*) FILTER (WHERE hourly.valid))::integer AS count_valid,
             (count(*) FILTER (WHERE hourly.verified))::integer AS count_verified
-           FROM ( SELECT o.sampling_point_id,
+           FROM public.sampling_points s
+             JOIN public.eea_times t ON t.id::text = s.time_resolution_id::text AND t.timestep <= 3600
+             -- LATERAL: one index scan per sampling point. As a plain join, PostgreSQL
+             -- expects almost no rows to pass the month and hour filters and compares
+             -- every row with every sampling point: hours, with 67 million observations.
+             CROSS JOIN LATERAL ( SELECT o.sampling_point_id,
                     date_trunc('hour'::text, o.from_time) AS datetime,
                     round(avg(o.value) FILTER (WHERE o.observationvalidity_id >= 1), 10) AS val,
                     (count(o.value) FILTER (WHERE o.observationvalidity_id >= 1)) >= 0.75 * 3600 / t.timestep AS valid,
                     bool_and(o.observationverification_id = 1) AS verified
                    FROM public.observations o
-                     JOIN public.sampling_points s ON s.id::text = o.sampling_point_id::text
-                     JOIN public.eea_times t ON t.id::text = s.time_resolution_id::text
-                  WHERE t.timestep <= 3600
+                  WHERE o.sampling_point_id = s.id
                     AND date_part('month'::text, o.from_time) BETWEEN 4 AND 9
                     AND date_part('hour'::text, o.from_time) BETWEEN 8 AND 19
-                  GROUP BY o.sampling_point_id, date_trunc('hour'::text, o.from_time), t.timestep) hourly
+                  GROUP BY o.sampling_point_id, date_trunc('hour'::text, o.from_time)) hourly
           GROUP BY hourly.sampling_point_id, date_trunc('year'::text, hourly.datetime)) a
   WITH DATA;
 
@@ -224,18 +227,21 @@ CREATE MATERIALIZED VIEW public.observations_aot40v AS
             count(*)::integer AS count_all,
             (count(*) FILTER (WHERE hourly.valid))::integer AS count_valid,
             (count(*) FILTER (WHERE hourly.verified))::integer AS count_verified
-           FROM ( SELECT o.sampling_point_id,
+           FROM public.sampling_points s
+             JOIN public.eea_times t ON t.id::text = s.time_resolution_id::text AND t.timestep <= 3600
+             -- LATERAL: one index scan per sampling point. As a plain join, PostgreSQL
+             -- expects almost no rows to pass the month and hour filters and compares
+             -- every row with every sampling point: hours, with 67 million observations.
+             CROSS JOIN LATERAL ( SELECT o.sampling_point_id,
                     date_trunc('hour'::text, o.from_time) AS datetime,
                     round(avg(o.value) FILTER (WHERE o.observationvalidity_id >= 1), 10) AS val,
                     (count(o.value) FILTER (WHERE o.observationvalidity_id >= 1)) >= 0.75 * 3600 / t.timestep AS valid,
                     bool_and(o.observationverification_id = 1) AS verified
                    FROM public.observations o
-                     JOIN public.sampling_points s ON s.id::text = o.sampling_point_id::text
-                     JOIN public.eea_times t ON t.id::text = s.time_resolution_id::text
-                  WHERE t.timestep <= 3600
+                  WHERE o.sampling_point_id = s.id
                     AND date_part('month'::text, o.from_time) BETWEEN 5 AND 7
                     AND date_part('hour'::text, o.from_time) BETWEEN 8 AND 19
-                  GROUP BY o.sampling_point_id, date_trunc('hour'::text, o.from_time), t.timestep) hourly
+                  GROUP BY o.sampling_point_id, date_trunc('hour'::text, o.from_time)) hourly
           GROUP BY hourly.sampling_point_id, date_trunc('year'::text, hourly.datetime)) a
   WITH DATA;
 

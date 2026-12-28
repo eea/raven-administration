@@ -141,7 +141,7 @@ const rectByAqi = (color, hideNoData) => {
         <div v-if="currentLegend.length > 0" class="absolute left-5 bottom-5 z-888 flex gap-3 shadow border border-nord4 bg-white p-2 flex-col!">
           <div class="flex gap-3">
             <div class="font-bold self-center">{{ currentLegend[0].description }}</div>
-            <div v-for="item in currentLegend" :key="item.id" class="w-8 h-8 rounded-full flex items-center justify-center" :style="rectByAqi(item.color)" v-tooltip="item.description"></div>
+            <div v-for="item in currentLegend" :key="item.id" class="w-8 h-8 rounded-full flex items-center justify-center" :style="rectByAqi(item.color)" :title="item.description"></div>
             <div class="font-bold self-center">{{ currentLegend[currentLegend.length - 1].description }}</div>
           </div>
         </div>

@@ -197,8 +197,8 @@ if not is_job_enabled():
 try:
     conn = psycopg2.connect(os.environ.get('DB_URI'))
     conn.autocommit = True  # Enable autocommit for logging
-except:
-    print("I am unable to connect to the database")
+except psycopg2.Error as error:
+    print(f"I am unable to connect to the database: {error}")
     sys.exit(1)
 
 run_start_time = datetime.now()
@@ -211,14 +211,16 @@ with conn.cursor() as curs:
         min_interval_hours = get_min_interval_hours()
 
         # Find missing data
-        sql_missing = f"""
+        sql_missing = """
           SELECT sp.id as spo,
                 s.name as station,
                 COALESCE(NULLIF(p.notation, ''), p.label) as pollutant,
                 c.notation as concentration,
                 COALESCE(NULLIF(t.notation, ''), t.label) as timestep,
-                to_char(sp.data_to_time,'yyyy-mm-dd HH24:mi') as totime
-          FROM sampling_points sp
+                to_char(m.last_time,'yyyy-mm-dd HH24:mi') as totime
+          -- Which series are late: migration 049. The Notifications page uses it too.
+          FROM raven_missing_data(%s) m
+          JOIN sampling_points sp ON sp.id = m.sampling_point_id
           JOIN stations s ON sp.station_id = s.id
           -- LEFT: nullable measurement config since migration 012, as in
           -- api/endpoints/misc/notifications/routes.py. A series whose component or
@@ -226,10 +228,8 @@ with conn.cursor() as curs:
           LEFT JOIN eea_pollutants p ON sp.pollutant_id = p.id
           LEFT JOIN eea_concentrations c ON sp.unit_id = c.id
           LEFT JOIN eea_times t ON sp.time_resolution_id = t.id
-          WHERE sp.data_to_time IS NOT NULL
-          AND sp.data_to_time < now() - interval '{min_interval_hours} hours'
         """
-        curs.execute(sql_missing)
+        curs.execute(sql_missing, (min_interval_hours,))
         missing_data = curs.fetchall()
 
         cycle_logger.set_missing_data(len(missing_data))
@@ -241,7 +241,7 @@ with conn.cursor() as curs:
             sys.exit(0)
 
         # Send email if missing data found
-        print(f"Found {curs.rowcount} sampling points with missing data (last update > {min_interval_hours} hours ago).")
+        print(f"Found {curs.rowcount} sampling points with missing data (no new data for {min_interval_hours} hours after it was due).")
         sql_emails = """ 
             SELECT 
               n.name,
@@ -297,7 +297,7 @@ with conn.cursor() as curs:
 
             # Construct email content (same for all recipients)
             subject = f"RAVEN Notification: {len(filtered_data)} Sampling Points with Missing Data"
-            body = f"The following sampling points have missing data (last update > {min_interval_hours} hours ago):\n\n"
+            body = f"The following sampling points have missing data (no new data for {min_interval_hours} hours after it was due):\n\n"
             body += "Sampling Point ID | Station | Pollutant | Concentration | Timestep | Last Update\n"
             body += "-" * 80 + "\n"
             for row in filtered_data:
@@ -379,6 +379,3 @@ with conn.cursor() as curs:
         log_cycle_summary(curs, run_start_time, cycle_logger, cycle_logger.smtp_server, execution_time_ms)
         print(error)
         sys.exit(1)
-
-
-curs.close()

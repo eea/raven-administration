@@ -139,7 +139,8 @@ const onOpenErrorPopup = (msg) => {
     </div>
 
     <div class="mt-8 flex-1 min-h-0 flex flex-col">
-      <div class="text-base font-bold mb-2">Sampling points with data older than 3 hours</div>
+      <div class="text-base font-bold mb-2">Sampling points with missing data</div>
+      <div class="mb-2 text-sm">Active sampling points without new data for 3 hours after it was due. Daily and slower series are due one step after their last value.</div>
       <div class="flex-1 min-h-0">
         <DataTable :data="missingSamplingPoints" :columns="missingSamplingPointsColumns" :filter="true" :floating-filter="false" :responsive="true" />
       </div>

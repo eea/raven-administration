@@ -6,6 +6,7 @@ from pydantic import parse_obj_as
 from typing import List
 
 from core import series_metadata as smeta
+from core.database import CursorFromPool, NamedCursorFromPool
 
 
 # class MeanValue(BaseModel):
@@ -59,70 +60,85 @@ class Mean:
     Params = None
 
     @staticmethod
-    def Aggregate(cursor: any, meanType: MeanType, ids: tuple, fromTime: str, toTime: str, coverage: int = 75, verificationFlag: int = 3, fraction: int = 10, addMetadata: bool = False, useInvalidValues: bool = False, pluginMetadata: bool = False):
-        sql = ""
-        params = {"ids": ids, "fromTime": fromTime, "toTime": toTime, "verificationFlag": verificationFlag, "coverage": coverage, "fraction": fraction, "useInvalidValues": useInvalidValues}
-
+    def __query__(meanType: MeanType):
         if meanType == MeanType.Original:
-            sql = Mean.Original()
+            return Mean.Original()
         elif meanType == MeanType.Hour:
-            sql = Mean.Hour()
+            return Mean.Hour()
         elif meanType == MeanType.Day:
-            sql = Mean.Day()
+            return Mean.Day()
         elif meanType == MeanType.MovingEightHour:
-            sql = Mean.MovingEightHour()
+            return Mean.MovingEightHour()
         elif meanType == MeanType.Year:
-            sql = Mean.Year()
+            return Mean.Year()
         elif meanType == MeanType.MovingDay:
-            sql = Mean.MovingDay()
+            return Mean.MovingDay()
         elif meanType == MeanType.MovingEightHourMax:
-            sql = Mean.MovingEightHourMax()
+            return Mean.MovingEightHourMax()
         elif meanType == MeanType.Month:
-            sql = Mean.Month()
+            return Mean.Month()
         elif meanType == MeanType.WinterYear:
-            sql = Mean.WinterYear()
+            return Mean.WinterYear()
         elif meanType == MeanType.Aot40Vegetation:
-            sql = Mean.Aot40Vegetation()
+            return Mean.Aot40Vegetation()
         elif meanType == MeanType.Aot40ForestProtection:
-            sql = Mean.Aot40ForestProtection()
+            return Mean.Aot40ForestProtection()
         elif meanType == MeanType.WinterSeason:
-            sql = Mean.WinterSeason()
+            return Mean.WinterSeason()
         elif meanType == MeanType.SummerYear:
-            sql = Mean.SummerYear()
+            return Mean.SummerYear()
         elif meanType == MeanType.Period:
-            sql = Mean.Period()
+            return Mean.Period()
         elif meanType == MeanType.Raw:
-            sql = Mean.Raw()
+            return Mean.Raw()
         else:
             raise Exception("Meantype not found")
 
-        m = Mean(sql, params)
+    @staticmethod
+    def Aggregate(cursor: any, meanType: MeanType, ids: tuple, fromTime: str, toTime: str, coverage: int = 75, verificationFlag: int = 3, fraction: int = 10, addMetadata: bool = False, useInvalidValues: bool = False, pluginMetadata: bool = False):
+        params = {"ids": ids, "fromTime": fromTime, "toTime": toTime, "verificationFlag": verificationFlag, "coverage": coverage, "fraction": fraction, "useInvalidValues": useInvalidValues}
+
+        m = Mean(Mean.__query__(meanType), params)
         cursor.execute(m.Sql, m.Params)
         rows = cursor.fetchall()
 
-        is_raw_or_original = meanType in (MeanType.Raw, MeanType.Original)
+        series = Mean.__series__(ids, cursor, pluginMetadata) if addMetadata else None
         for r in rows:
-            if is_raw_or_original:
-                r["valid"] = (r.get("observationvalidity_id") or 0) > 0
-            else:
-                r["valid"] = (r.get("coverage") or 0) >= coverage
-
-        if addMetadata:
-            timeseries = Mean.GetTimeseries(ids, cursor, pluginMetadata)
-            for r in rows:
-                t = next(filter(lambda x: x["sampling_point_id"] == r["sampling_point_id"], timeseries))
-                r["network"] = t["network"]
-                r["station"] = t["station"]
-                r["component"] = t["component"]
-                r["unit"] = t["unit"]
-                r["timestep"] = t["timestep"]
-                r["lng"] = t["lng"]
-                r["lat"] = t["lat"]
-                r["equipment"] = t["equipment"]
-                r["equipment_identifier"] = t["equipment_identifier"]
-
+            Mean.__complete__(r, meanType, coverage, series)
         return rows
-        # return MeanValues(meanvalues=rows)
+
+    @staticmethod
+    def Stream(meanType: MeanType, ids: tuple, fromTime: str, toTime: str, coverage: int = 75, verificationFlag: int = 3, fraction: int = 10, pluginMetadata: bool = False, sort: bool = False):
+        """The rows of Aggregate() with metadata, one at a time, for results of any size.
+
+        sort: by sampling point, then time. Otherwise the order is Aggregate()'s.
+        """
+        if not ids:
+            return
+        with CursorFromPool() as cursor:
+            series = Mean.__series__(ids, cursor, pluginMetadata)
+        params = {"ids": ids, "fromTime": fromTime, "toTime": toTime, "verificationFlag": verificationFlag, "coverage": coverage, "fraction": fraction, "useInvalidValues": False}
+        sql = Mean.__query__(meanType)
+        if sort:
+            sql = f'SELECT * FROM ({sql}) q ORDER BY sampling_point_id COLLATE "C", datetime'
+        with NamedCursorFromPool("mean_values", all_rows=True) as cursor:
+            cursor.execute(sql, params)
+            for r in cursor:
+                yield Mean.__complete__(r, meanType, coverage, series)
+
+    @staticmethod
+    def __series__(ids, cursor, pluginMetadata):
+        return {t["sampling_point_id"]: t for t in Mean.GetTimeseries(ids, cursor, pluginMetadata)}
+
+    @staticmethod
+    def __complete__(row, meanType, coverage, series):
+        if meanType in (MeanType.Raw, MeanType.Original):
+            row["valid"] = (row.get("observationvalidity_id") or 0) > 0
+        else:
+            row["valid"] = (row.get("coverage") or 0) >= coverage
+        if series is not None:
+            row.update(series[row["sampling_point_id"]])
+        return row
 
     @staticmethod
     def GetTimeseries(ids: tuple, cursor: any, pluginMetadata: bool = False):

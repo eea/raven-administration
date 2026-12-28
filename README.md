@@ -203,7 +203,7 @@ RAVEN includes configurable background jobs for data aggregation and notificatio
 
 Refreshes materialized views and pre-aggregated data. Can be triggered manually in the app or automated via cron.
 
-It always runs in the `cron` container. **Environment variable:**
+It always runs in the `cron` container. A failed run is logged there (`docker logs`) and shown on Misc -> Pre aggregation. **Environment variable:**
 
 ```
 CRON_AGGREGATION_SCHEDULE=30 2 * * *
@@ -211,7 +211,7 @@ CRON_AGGREGATION_SCHEDULE=30 2 * * *
 
 ### Notifications
 
-Sends email alerts for missing data (sampling points not updated within specified interval).
+Sends email alerts for missing data: active sampling points without new data for `CRON_NOTIFICATIONS_MIN_INTERVAL_HOURS` after it was due.
 
 **Environment variables:**
 

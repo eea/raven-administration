@@ -1,26 +1,31 @@
-from psycopg2 import pool, OperationalError
+from psycopg2 import pool, InterfaceError, OperationalError
 from psycopg2.extras import RealDictCursor
 
 
 class Database:
+    # The pool closes a returned connection when this many are idle already. A worker has
+    # two threads, and with one idle connection the second thread kept opening new ones.
+    IDLE_CONNECTIONS = 2
+
     __connection_pool = None
 
     @classmethod
     def init_app(cls, app):
         dsn = app.config["DB_URI"]
-        cls.__connection_pool = pool.ThreadedConnectionPool(1, 100, dsn)
+        cls.__connection_pool = pool.ThreadedConnectionPool(cls.IDLE_CONNECTIONS, 100, dsn, connect_timeout=10)
 
     @classmethod
     def get_connection(cls):
-        conn = cls.__connection_pool.getconn()
-        # If the connection was dropped while idle (e.g. server timeout / firewall),
-        # discard it and open a fresh one so the request doesn't crash.
-        try:
-            conn.cursor().execute("SELECT 1")
-        except OperationalError:
-            cls.__connection_pool.putconn(conn, close=True)
+        # A connection dropped while idle (server restart, firewall) is discarded. The
+        # others were probably dropped too, so go on until the pool has to open a new one.
+        for _ in range(cls.IDLE_CONNECTIONS):
             conn = cls.__connection_pool.getconn()
-        return conn
+            try:
+                conn.cursor().execute("SELECT 1")
+                return conn
+            except (OperationalError, InterfaceError):
+                cls.__connection_pool.putconn(conn, close=True)
+        return cls.__connection_pool.getconn()
 
     @classmethod
     def return_connection(cls, connection, close=False):
@@ -66,9 +71,13 @@ class NamedCursorFromPool:
     `itersize`, so the worker's memory stays flat no matter how many rows there
     are. PostgreSQL requires a transaction for this, which pooled connections
     already are, and the cursor must be closed before the commit.
+
+    all_rows: plan the query for reading everything. PostgreSQL otherwise assumes that
+    only the first tenth of a cursor is read, and may choose a slower plan.
     """
 
-    def __init__(self, name, itersize=5000):
+    def __init__(self, name, itersize=5000, all_rows=False):
+        self.all_rows = all_rows
         self.name = name
         self.itersize = itersize
         self.connection = None
@@ -76,6 +85,9 @@ class NamedCursorFromPool:
 
     def __enter__(self):
         self.connection = Database.get_connection()
+        if self.all_rows:
+            with self.connection.cursor() as cursor:
+                cursor.execute("SET LOCAL cursor_tuple_fraction = 1")
         self.cursor = self.connection.cursor(name=self.name,
                                              cursor_factory=RealDictCursor)
         self.cursor.itersize = self.itersize

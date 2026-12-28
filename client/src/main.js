@@ -19,15 +19,6 @@ intercetor.default();
 
 const app = createApp(App);
 
-// TOOLTIP
-import Tooltip from "vue-follow-tooltip";
-app.use(Tooltip, {
-  delay: 100,
-  center: true,
-  offsetX: 0,
-  offsetY: -60
-});
-
 // Disable text selection on shift down
 disableTextSelectOnShiftDown();
 

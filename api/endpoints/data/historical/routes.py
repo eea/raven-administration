@@ -6,6 +6,7 @@ from endpoints.data.historical.models import HistoricalModel
 from core.data.mean import Mean, MeanType
 from core.jwt_ext_custom import jwt_required_with_data_claim
 from core.query import Q
+from core.streaming import json_response
 
 historical_endpoint = Blueprint('historical', __name__)
 
@@ -13,13 +14,11 @@ historical_endpoint = Blueprint('historical', __name__)
 @historical_endpoint.route('/api/data/historical', methods=['POST'])
 @jwt_required_with_data_claim()
 def historical():
-    with CursorFromPool() as cursor:
-        m = HistoricalModel(**request.json)
-        sampling_point_ids = Q.sampling_point_ids_by_networks_access(m.sampling_point_ids)
-        # pluginMetadata: series with a local (plugin) pollutant or unit get their name and
-        # unit in the legend and table, and their own y-axis, like on the dashboard.
-        meanvalues = Mean.Aggregate(cursor, MeanType(m.meantype), sampling_point_ids, m.from_dt, m.to_dt, m.coverage, 3, 3, True, pluginMetadata=True)
-        return jsonify(meanvalues)
+    m = HistoricalModel(**request.json)
+    sampling_point_ids = Q.sampling_point_ids_by_networks_access(m.sampling_point_ids)
+    # pluginMetadata: series with a local (plugin) pollutant or unit get their name and
+    # unit in the legend and table, and their own y-axis, like on the dashboard.
+    return json_response(Mean.Stream(MeanType(m.meantype), sampling_point_ids, m.from_dt, m.to_dt, m.coverage, 3, 3, pluginMetadata=True))
 
 
 ## LOOKUPS ##

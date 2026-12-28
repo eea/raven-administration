@@ -125,12 +125,8 @@ const qaLine = (item) => {
 const shortHour = (toTime) => toTime ? toTime.slice(11) : "";
 
 // Right-click the AQI/value/coverage cluster to see the detail (AQI description, instrument,
-// full timestamp, exact coverage counts). Not a hover v-tooltip: vue-follow-tooltip's directive
-// has no `updated` hook and its beforeUnmount never removes the floating element it appends to
-// <html> — if the host gets unmounted while a tooltip is showing (which happens here, since the
-// cluster is behind a v-if that flips as chart/latest data reloads), the tooltip is orphaned,
-// keeps following the cursor forever, and silently eats clicks elsewhere on the page (including
-// the daily-check checkbox's right-click, a few pixels away). Teleported to body + fixed
+// full timestamp, exact coverage counts). Not a hover tooltip: the cluster is behind a v-if that
+// flips as chart/latest data reloads, so its host can unmount mid-hover. Teleported to body + fixed
 // positioning at the click point, so it isn't clipped by the legend's own overflow-y-auto.
 const infoPopover     = ref(null); // { spId, x, y } | null
 const infoPopoverItem = computed(() => legend.value.find(i => i.sampling_point_id === infoPopover.value?.spId) ?? null);

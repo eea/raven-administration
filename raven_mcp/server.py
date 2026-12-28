@@ -84,9 +84,12 @@ def _credentials(ctx: Context) -> tuple[str, str]:
     return username, password
 
 
-def _sign_in(username: str, password: str) -> str:
+def _sign_in(username: str, password: str, forwarded_for: str = None) -> str:
     try:
-        r = requests.post(f"{API_URL}/api/auth/signin", json={"username": username, "password": password}, timeout=30)
+        r = requests.post(f"{API_URL}/api/auth/signin", json={"username": username, "password": password},
+                          # Raven limits failed sign-ins per user and address; without this
+                          # every MCP user would have this server's address.
+                          headers={"X-Forwarded-For": forwarded_for} if forwarded_for else None, timeout=30)
     except requests.RequestException:
         raise ToolError("Cannot reach the Raven API.")
     if not r.ok:
@@ -100,7 +103,7 @@ def _call(ctx: Context, method: str, path: str, params: dict = None, body: dict 
     for attempt in (1, 2):
         token = _tokens.get(key)
         if token is None:
-            token = _tokens[key] = _sign_in(username, password)
+            token = _tokens[key] = _sign_in(username, password, (ctx.headers or {}).get("x-forwarded-for"))
         try:
             r = requests.request(method, f"{API_URL}{path}", params=params, json=body,
                                  headers={"Authorization": f"Bearer {token}"}, timeout=120)

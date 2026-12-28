@@ -4,6 +4,27 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- **Operations (migration 049).**
+  - Nightly refresh: a failure makes the job exit 1, is written to the container's output
+    and is shown on Misc -> Pre aggregation, with the error. The page also warns when the
+    last refresh is more than 36 hours old. A failure used to go to a file inside the
+    container, and statistics could stand still unnoticed.
+  - Sign-in: after 10 wrong passwords in 15 minutes for one user from one address, or 50
+    from anywhere, sign-in for that user is refused (429) until the oldest is 15 minutes
+    old. Others are not affected.
+  - Historical, Dashboard and the observations export send rows as they are read. A year of
+    24 hourly series took 420 MB in the API; now 15 MB. An export without data is an empty
+    file, not an error.
+  - Missing data: the e-mails and the Notifications page use the same rule. Series whose
+    active period is over are left out, daily and slower series are late one step after
+    their last value, and times are compared in the reporting time zone.
+  - Cron container: works with environment variables only, without an `.env` file. The job
+    schedule it prints at start holds no passwords.
+  - AOT40 views: migration 048 and the nightly refresh could take hours on a large database
+    (67 million observations). The vegetation view now takes 45 seconds there. Same values.
+  - Python and client packages updated; pip-audit and npm audit report nothing. The unused
+    `vue-follow-tooltip` is removed.
+
 - **Calculations follow the directives' text (migration 048).** Reported numbers can change:
   recalculate the compliance table after upgrading.
   - Rounding: a level is rounded once, half up, to the limit's decimals just before it is

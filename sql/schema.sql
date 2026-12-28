@@ -1877,6 +1877,69 @@ create index if not exists idx_cam_attainment
     on compliance_assessment_method (attainment_id);
 
 -- ---------------------------------------------------------------------------
+-- Operations: failed sign-ins (api/core/signin_limit.py), refreshes of the pre-aggregated
+-- views, and which series have stopped delivering. See migration 049.
+-- ---------------------------------------------------------------------------
+
+create table if not exists signin_failures
+(
+    id        bigserial primary key,
+    username  varchar(255) not null,
+    address   varchar(100) not null,
+    failed_at timestamptz  not null default now()
+);
+
+create index if not exists idx_signin_failures_username on signin_failures (username, failed_at);
+create index if not exists idx_signin_failures_failed_at on signin_failures (failed_at);
+
+create table if not exists aggregation_runs
+(
+    id          bigserial primary key,
+    source      varchar(10) not null,
+    started_at  timestamptz not null default now(),
+    finished_at timestamptz,
+    error       text
+);
+
+create or replace function raven_missing_data(min_hours numeric)
+    returns table
+            (
+                sampling_point_id varchar,
+                last_time         timestamp
+            )
+    language sql
+    stable
+as
+$$
+with clock as (
+    -- Observation times are in the reporting time zone; without one, the database's.
+    select coalesce(
+        (select (now() at time zone 'UTC') + replace(tz.timezone_offset, 'Z', '+00:00')::interval
+           from settings s
+           join eea_timezones tz on tz.id = s.timezone_id
+          where tz.timezone_offset is not null
+          limit 1),
+        now()::timestamp) as local_now
+)
+select sp.id, sp.data_to_time
+  from sampling_points sp
+ cross join clock
+  left join eea_times t on t.id = sp.time_resolution_id
+ where sp.data_to_time is not null
+   and (sp.to_time is null or sp.to_time > clock.local_now)
+   -- A daily or slower series gets its next value one step later, so it is late only
+   -- min_hours after that. 'month' has a placeholder timestep of 1 in eea_times.
+   and sp.data_to_time + case
+                             when t.id = 'month' then interval '1 month'
+                             when t.timestep > 3600 then make_interval(secs => t.timestep)
+                             else interval '0'
+                         end
+       < clock.local_now - min_hours * interval '1 hour'
+$$;
+
+comment on function raven_missing_data(numeric) is 'Active sampling points without new data for min_hours, counted from when the next value was due. Used by cron/email_when_missing.py and the Notifications page.';
+
+-- ---------------------------------------------------------------------------
 -- Schema version tracking
 -- ---------------------------------------------------------------------------
 
@@ -2256,18 +2319,21 @@ CREATE MATERIALIZED VIEW IF NOT EXISTS public.observations_aot40f AS
             count(*)::integer AS count_all,
             (count(*) FILTER (WHERE hourly.valid))::integer AS count_valid,
             (count(*) FILTER (WHERE hourly.verified))::integer AS count_verified
-           FROM ( SELECT o.sampling_point_id,
+           FROM public.sampling_points s
+             JOIN public.eea_times t ON t.id::text = s.time_resolution_id::text AND t.timestep <= 3600
+             -- LATERAL: one index scan per sampling point. As a plain join, PostgreSQL
+             -- expects almost no rows to pass the month and hour filters and compares
+             -- every row with every sampling point: hours, with 67 million observations.
+             CROSS JOIN LATERAL ( SELECT o.sampling_point_id,
                     date_trunc('hour'::text, o.from_time) AS datetime,
                     round(avg(o.value) FILTER (WHERE o.observationvalidity_id >= 1), 10) AS val,
                     (count(o.value) FILTER (WHERE o.observationvalidity_id >= 1)) >= 0.75 * 3600 / t.timestep AS valid,
                     bool_and(o.observationverification_id = 1) AS verified
                    FROM public.observations o
-                     JOIN public.sampling_points s ON s.id::text = o.sampling_point_id::text
-                     JOIN public.eea_times t ON t.id::text = s.time_resolution_id::text
-                  WHERE t.timestep <= 3600
+                  WHERE o.sampling_point_id = s.id
                     AND date_part('month'::text, o.from_time) BETWEEN 4 AND 9
                     AND date_part('hour'::text, o.from_time) BETWEEN 8 AND 19
-                  GROUP BY o.sampling_point_id, date_trunc('hour'::text, o.from_time), t.timestep) hourly
+                  GROUP BY o.sampling_point_id, date_trunc('hour'::text, o.from_time)) hourly
           GROUP BY hourly.sampling_point_id, date_trunc('year'::text, hourly.datetime)) a
   WITH DATA;
 
@@ -2295,18 +2361,21 @@ CREATE MATERIALIZED VIEW IF NOT EXISTS public.observations_aot40v AS
             count(*)::integer AS count_all,
             (count(*) FILTER (WHERE hourly.valid))::integer AS count_valid,
             (count(*) FILTER (WHERE hourly.verified))::integer AS count_verified
-           FROM ( SELECT o.sampling_point_id,
+           FROM public.sampling_points s
+             JOIN public.eea_times t ON t.id::text = s.time_resolution_id::text AND t.timestep <= 3600
+             -- LATERAL: one index scan per sampling point. As a plain join, PostgreSQL
+             -- expects almost no rows to pass the month and hour filters and compares
+             -- every row with every sampling point: hours, with 67 million observations.
+             CROSS JOIN LATERAL ( SELECT o.sampling_point_id,
                     date_trunc('hour'::text, o.from_time) AS datetime,
                     round(avg(o.value) FILTER (WHERE o.observationvalidity_id >= 1), 10) AS val,
                     (count(o.value) FILTER (WHERE o.observationvalidity_id >= 1)) >= 0.75 * 3600 / t.timestep AS valid,
                     bool_and(o.observationverification_id = 1) AS verified
                    FROM public.observations o
-                     JOIN public.sampling_points s ON s.id::text = o.sampling_point_id::text
-                     JOIN public.eea_times t ON t.id::text = s.time_resolution_id::text
-                  WHERE t.timestep <= 3600
+                  WHERE o.sampling_point_id = s.id
                     AND date_part('month'::text, o.from_time) BETWEEN 5 AND 7
                     AND date_part('hour'::text, o.from_time) BETWEEN 8 AND 19
-                  GROUP BY o.sampling_point_id, date_trunc('hour'::text, o.from_time), t.timestep) hourly
+                  GROUP BY o.sampling_point_id, date_trunc('hour'::text, o.from_time)) hourly
           GROUP BY hourly.sampling_point_id, date_trunc('year'::text, hourly.datetime)) a
   WITH DATA;
 
@@ -2851,5 +2920,7 @@ values ('4.502.11', 'baseline: schema.sql embodies migrations 001-011'),
        ('4.502.46', 'baseline: schema.sql declares the online AQR3 guide widths and data.sql '
                     'seeds ResultEncoding zone (migration 046)'),
        ('4.502.47', 'baseline: schema.sql declares sampling_point_group_id_seq (migration 047)'),
-       ('4.502.48', 'baseline: schema.sql declares the AOT40 views and yearly coverage of migration 048')
+       ('4.502.48', 'baseline: schema.sql declares the AOT40 views and yearly coverage of migration 048'),
+       ('4.502.49', 'baseline: schema.sql declares signin_failures, aggregation_runs and '
+                    'raven_missing_data() (migration 049)')
 on conflict (version) do nothing;

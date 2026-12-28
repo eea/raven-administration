@@ -8,13 +8,9 @@
 //   * Crud.vue wraps its whole form in `overflow-y-auto pr-2 max-h-[60vh]`
 //     (Crud.vue:98). An absolutely positioned child of that is clipped, so a panel
 //     on one of the lower fields would be cut in half.
-//   * The app has a global `v-tooltip` (vue-follow-tooltip, main.js:20-26) and this
-//     deliberately does not use it: its beforeUnmount never removes the element it
-//     appends to <html>, so a host unmounting mid-hover leaves a tooltip following
-//     the cursor forever and swallowing clicks. DashboardPlot.vue:126-133 records
-//     the same decision. A dialog closing while the pointer is on the icon is
-//     exactly that case. Teleport is unmounted with the component, so it cannot
-//     orphan.
+//   * Teleport is unmounted with the component. A tooltip appended to the page by
+//     hand is orphaned when its host unmounts mid-hover, as when a dialog closes
+//     while the pointer is on the icon.
 import { computed, ref, watch } from "vue";
 import { useElementBounding, useElementHover } from "@vueuse/core";
 import IconInfo from "~icons/ph/info-duotone";

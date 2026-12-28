@@ -66,8 +66,9 @@ def missing_values():
                 COALESCE(NULLIF(p.notation, ''), p.label) as pollutant, 
                 c.notation as concentration, 
                 COALESCE(NULLIF(t.notation, ''), t.label) as timestep, 
-                to_char(sp.data_to_time,'yyyy-mm-dd HH24:mi') as totime
-            from sampling_points sp
+                to_char(m.last_time,'yyyy-mm-dd HH24:mi') as totime
+            from raven_missing_data(3) m
+            join sampling_points sp on sp.id = m.sampling_point_id
             join stations s on sp.station_id = s.id
             -- LEFT: nullable measurement config since migration 012. A series that stops
             -- reporting still needs to raise a notification when its component or unit
@@ -75,8 +76,6 @@ def missing_values():
             left join eea_pollutants p on sp.pollutant_id = p.id
             left join eea_concentrations c on sp.unit_id = c.id
             left join eea_times t on sp.time_resolution_id = t.id
-            where sp.data_to_time is not null
-            and sp.data_to_time < now() - interval '3 hours'
             order by LOWER(s.name), LOWER(COALESCE(NULLIF(p.notation, ''), p.label))
 
         """

@@ -35,7 +35,6 @@
     "tailwindcss": "^4.1.18",
     "unplugin-icons": "^23.0.1",
     "vue": "^3.5.25",
-    "vue-follow-tooltip": "^1.0.0",
     "vue-router": "^5.0.2"
   },
   "devDependencies": {

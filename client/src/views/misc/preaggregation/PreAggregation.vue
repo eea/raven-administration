@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import ToolBar from "../../../components/ToolBar.vue";
 import Container from "../../../components/Container.vue";
 import CommonLayout from "../../../components/CommonLayout.vue";
@@ -39,12 +39,32 @@ const columns = [
 // the page reported a failure while the database went on and finished. Poll its status
 // instead, and pick up a refresh already running (started here earlier, or by the cron).
 const running = ref(false);
+const status = ref({});
 let timer = null;
+
+const loadStatus = async () => {
+  status.value = await Service.status();
+  return status.value.running;
+};
+
+// The nightly refresh runs where nobody sees it fail, and the statistics then stand still.
+const STALE_HOURS = 36;
+const problem = computed(() => {
+  const { last_run: run, age_hours: age } = status.value;
+  if (running.value) return "";
+  if (run && (run.error || !run.finished_at)) {
+    const started = new Date(run.started_at).toLocaleString();
+    const who = run.source === "cron" ? "The nightly refresh" : "The manual refresh";
+    return run.error ? `${who} of ${started} failed: ${run.error}` : `${who} of ${started} was interrupted before it finished.`;
+  }
+  if (age > STALE_HOURS) return `The last refresh was ${Math.round(age / 24)} days ago. The nightly refresh does not seem to run: check the cron container.`;
+  return "";
+});
 
 const poll = async () => {
   let still = true;
   try {
-    ({ running: still } = await Service.status());
+    still = await loadStatus();
   } catch {
     // A failed poll is not a finished refresh; try again on the next tick.
   }
@@ -56,7 +76,8 @@ const poll = async () => {
   timer = null;
   await loadData();
   Eventy.hideMessage();
-  Eventy.showHideMessage("Aggregation finished", "success", 4000);
+  if (status.value.last_run?.error) Eventy.showHideMessage("Aggregation failed", "error", 4000);
+  else Eventy.showHideMessage("Aggregation finished", "success", 4000);
 };
 
 const watchRefresh = () => {
@@ -67,8 +88,7 @@ const watchRefresh = () => {
 
 onMounted(async () => {
   await loadData();
-  const { running: busy } = await Service.status();
-  if (busy) watchRefresh();
+  if (await loadStatus()) watchRefresh();
 });
 
 onUnmounted(() => {
@@ -92,6 +112,10 @@ const update = async () => {
     <tool-bar title="Pre aggregation" :show-add="false" :show-download="false" :show-filter="false" />
 
     <container>
+      <div v-if="problem" role="alert" class="mb-3 p-3 rounded border border-nord11 bg-nord11/5 whitespace-pre-line">
+        {{ problem }}
+        <div class="mt-1">Statistics, exceedances and reports use the values from the last refresh that finished.</div>
+      </div>
       <div class="font-bold">Pre aggregating the data may take a while, depending on the amount of data stored in the database</div>
       <div><button class="button" :disabled="running" @click="update">{{ running ? "Aggregating..." : "Manually aggregate data" }}</button></div>
     </container>
