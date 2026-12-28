@@ -1,4 +1,4 @@
-import { createApp } from "vue";
+import { createApp, defineAsyncComponent } from "vue";
 import * as Vue from "vue";
 import App from "./App.vue";
 import "./assets/style.css";
@@ -8,7 +8,8 @@ import "./helpers/branding"; // ensure window.__ravenBranding is set before plug
 import { applyPalette, loadSiteAppearance } from "./helpers/palette";
 applyPalette(); // before mount, so the first paint already has the chosen colours
 loadSiteAppearance(); // site default palette / switcher (Misc -> Settings); re-applies when it arrives
-import DataTable from "./components/DataTable.vue";
+// The grid is large and the sign-in page does not need it: loaded on first use.
+const DataTable = defineAsyncComponent(() => import("./components/DataTable.vue"));
 import FavoritesPicker from "./components/favorites/FavoritesPicker.vue";
 
 // INTERCEPT

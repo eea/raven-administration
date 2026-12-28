@@ -1,4 +1,5 @@
 <script setup>
+import useLatestRequest from "../../../composables/useLatestRequest";
 import { onMounted, computed, watch, ref } from "vue";
 import IconInfo from "~icons/ph/info-duotone";
 import IconLink from "~icons/ph/link-duotone";
@@ -40,10 +41,14 @@ const summary = computed(() => {
   };
 });
 
+const latest = useLatestRequest();
 // Watch for directive changes and reload pollutants
 watch(selectedDirective, async (newDirective) => {
   if (newDirective) {
-    pollutants.value = await Service.pollutants(newDirective);
+    const isLatest = latest.next();
+    const list = await Service.pollutants(newDirective);
+    if (!isLatest()) return;
+    pollutants.value = list;
     // Select first pollutant by default
     if (pollutants.value.length > 0) {
       selectedPollutant.value = pollutants.value[0].notation;
@@ -56,20 +61,16 @@ onMounted(async () => {
 
   // Load years
   years.value = await Service.years();
-  console.log("Years loaded:", years.value);
   if (years.value.length > 0) {
     selectedYear.value = years.value[0];
-    console.log("Selected year:", selectedYear.value);
   }
 
   // Load directives
   directives.value = await Service.directives();
-  console.log("Directives loaded:", directives.value);
   if (directives.value.length > 0) {
     // Default to 2024/2881 directive if available, otherwise first one
     const directive2024 = directives.value.find((d) => d.id === "2024/2881");
     selectedDirective.value = directive2024 ? directive2024.id : directives.value[0].id;
-    console.log("Selected directive:", selectedDirective.value);
   }
 });
 
@@ -89,7 +90,6 @@ const evaluateExceedances = async () => {
     };
 
     data.value = await Service.evaluate(requestData);
-    console.log("Exceedances data:", data.value);
   } catch (error) {
     console.error("Error evaluating exceedances:", error);
   } finally {
@@ -105,22 +105,22 @@ const evaluateExceedances = async () => {
     <container>
       <div class="flex gap-2 flex-wrap">
         <div>
-          <div class="font-bold">Year</div>
-          <select class="select w-48" v-model="selectedYear">
+          <label for="exceedances-exceedances-year" class="block font-bold">Year</label>
+          <select id="exceedances-exceedances-year" class="select w-48" v-model="selectedYear">
             <option v-for="year in years" :key="year" :value="year">{{ year }}</option>
           </select>
         </div>
 
         <div>
-          <div class="font-bold">Directive</div>
-          <select class="select w-56" v-model="selectedDirective">
+          <label for="exceedances-exceedances-directive" class="block font-bold">Directive</label>
+          <select id="exceedances-exceedances-directive" class="select w-56" v-model="selectedDirective">
             <option v-for="directive in directives" :key="directive.id" :value="directive.id">{{ directive.label }}</option>
           </select>
         </div>
 
         <div>
-          <div class="font-bold">Pollutant</div>
-          <select class="select w-48" v-model="selectedPollutant">
+          <label for="exceedances-exceedances-pollutant" class="block font-bold">Pollutant</label>
+          <select id="exceedances-exceedances-pollutant" class="select w-48" v-model="selectedPollutant">
             <option v-for="pollutant in pollutants" :key="pollutant.notation" :value="pollutant.notation">{{ pollutant.notation }}</option>
           </select>
         </div>

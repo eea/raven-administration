@@ -83,7 +83,11 @@ const showConfirm = ref(false);
 const { q, filteredList } = useFilter(data);
 
 onMounted(async () => {
-  await loadData();
+  try {
+    await loadData();
+  } catch {
+    return; // shown above the table
+  }
   await applyFocus();
 });
 
@@ -94,9 +98,22 @@ const openInitialAdd = (prefill) => {
 };
 watch(() => props.initialAdd, openInitialAdd, { immediate: true });
 
+const loading = ref(false);
+const loadError = ref("");
 const loadData = async () => {
-  data.value = await props.service.get();
+  loading.value = true;
+  try {
+    data.value = (await props.service.get()) ?? [];
+    loadError.value = "";
+  } catch (error) {
+    // Say so on the page: an empty table reads as "there is nothing here".
+    loadError.value = error.message;
+    throw error;
+  } finally {
+    loading.value = false;
+  }
 };
+const retry = () => loadData().catch(() => {});
 
 const onDoubleClick = () => {
   if (showEdit.value) selected.value = [];
@@ -190,7 +207,19 @@ const getRowStyle = (params) => {
   return props.options?.getRowStyle?.(params) ?? null;
 };
 
-const saveEdit = async (o) => {
+// One save or delete at a time: a second click on the button would send it again.
+const saving = ref(false);
+const once = (fn) => async (o) => {
+  if (saving.value) return;
+  saving.value = true;
+  try {
+    await fn(o);
+  } finally {
+    saving.value = false;
+  }
+};
+
+const saveEdit = once(async (o) => {
   Eventy.showMessage("Updating data, Please wait!", "loading");
   for (const key in o) {
     o[key] = o[key]?.length == 0 ? null : o[key];
@@ -214,9 +243,9 @@ const saveEdit = async (o) => {
     Eventy.showHideMessage(`${props.name} saved`, "success", 5000);
   }
   close();
-};
+});
 
-const saveAdd = async (o) => {
+const saveAdd = once(async (o) => {
   Eventy.showMessage("Inserting data, Please wait!", "loading");
   for (const key in o) {
     o[key] = o[key]?.length == 0 ? null : o[key];
@@ -226,9 +255,9 @@ const saveAdd = async (o) => {
   emit("changed");
   Eventy.showHideMessage(`${props.name} saved`, "success", 5000);
   close();
-};
+});
 
-const saveDelete = async (o) => {
+const saveDelete = once(async () => {
   if (selected.value?.length == 0) return;
 
   Eventy.showMessage("Deleting data, Please wait!", "loading");
@@ -245,7 +274,16 @@ const saveDelete = async (o) => {
   emit("changed");
   Eventy.showHideMessage(`${props.name} deleted`, "success", 5000);
   close();
-};
+});
+
+// Name the row in the question: its label if it has one, and its key.
+const deleteText = computed(() => {
+  const row = selected.value?.[0];
+  if (!row) return "";
+  const key = cmp_keyProps.value.map((k) => row[k]).filter((v) => v !== null && v !== undefined && v !== "").join(", ");
+  const label = row.name ?? row.title ?? row.label;
+  return `Are you sure you want to delete ${label && label !== key ? `${label} (${key})` : key}?`;
+});
 
 const close = () => {
   showEdit.value = false;
@@ -266,10 +304,10 @@ const { toggleableProps, hiddenCols, toggleCol } = useColumnVisibility(cmp_prope
 
 <template>
   <component :is="embedded ? 'div' : CommonLayout" :class="embedded ? 'h-full flex flex-col gap-1' : ''">
-    <confirm :show="showConfirm" title="Delete" text="Are you sure you want to delete?" @close="close" @ok="saveDelete" />
+    <confirm :show="showConfirm" :title="`Delete ${options?.entityName ?? 'row'}`" :text="deleteText" ok-text="Delete" danger @close="close" @ok="saveDelete" />
 
-    <component v-if="showAddButton" :is="crudComponent" :is-edit="false" :show="showAdd" :options="options" :duplicate-source="duplicateSource" @close="close" @save="saveAdd" />
-    <component :is="crudComponent" :is-edit="true" :show="showEdit" :options="options" :selected-value="selected[0]" @close="close" @save="saveEdit" />
+    <component v-if="showAddButton" :is="crudComponent" :is-edit="false" :show="showAdd" :options="options" :duplicate-source="duplicateSource" :saving="saving" @close="close" @save="saveAdd" />
+    <component :is="crudComponent" :is-edit="true" :show="showEdit" :options="options" :selected-value="selected[0]" :saving="saving" @close="close" @save="saveEdit" />
 
     <CmdK v-model="q" :result-count="filteredList.length" />
 
@@ -286,9 +324,13 @@ const { toggleableProps, hiddenCols, toggleCol } = useColumnVisibility(cmp_prope
     </tool-bar>
     <!-- Page-specific notices between the toolbar and the grid: a wizard step, a result. -->
     <slot name="banner" />
+    <div v-if="loadError" role="alert" class="mb-2 flex items-center justify-between gap-4 rounded-lg border border-nord11/40 bg-nord11/5 px-3 py-2 text-nord1">
+      <span>Could not load the table: {{ loadError }}</span>
+      <button type="button" class="button" @click="retry">Try again</button>
+    </div>
     <input ref="fileInput" type="file" accept=".csv,.gpkg" class="hidden" @change="onFileChange" />
 
-    <grid-data-table v-model:selected="selected" :properties="cmp_properties" :hidden-cols="hiddenCols" :values="filteredList" :get-row-style="getRowStyle" @grid-ready="(api) => (gridApi = api)" @context-menu-action="onContextMenuAction" @on-dbl-click="onDoubleClick">
+    <grid-data-table v-model:selected="selected" :properties="cmp_properties" :hidden-cols="hiddenCols" :values="filteredList" :loading="loading" :get-row-style="getRowStyle" @grid-ready="(api) => (gridApi = api)" @context-menu-action="onContextMenuAction" @on-dbl-click="onDoubleClick">
       <template #context-menu-items="{ handleAction, contextData }">
         <CMenuItems :show-duplicate="showDuplicate" :show-delete="showDeleteButton" @edit="handleAction('edit')" @delete="handleAction('delete')" @duplicate="handleAction('duplicate')" />
         <slot name="extra-context-menu-items" v-bind="{ handleAction, contextData }" />

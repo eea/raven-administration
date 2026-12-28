@@ -13,6 +13,8 @@ import { fits, methodKind, methodLabel, modelMatches } from "./methodKind";
 // and there is one method field, whose label and list follow it.
 
 const props = defineProps({
+  // While the row is being saved: a second click would send it twice.
+  saving: Boolean,
   show: Boolean,
   isEdit: Boolean,
   options: Object,
@@ -77,7 +79,7 @@ watch(
 );
 
 const title = computed(() => (props.isEdit ? "Edit Assessment Data"
-  : suggest.value ? `Link ${suggest.value.sampling_point.id}` : "Create Assessment Data"));
+  : suggest.value ? `Link ${suggest.value.sampling_point.id}` : "Add Assessment Data"));
 const inZoneCount = computed(() => (suggest.value?.regimes ?? []).filter((r) => r.in_zone).length);
 
 const isFormValid = computed(
@@ -107,7 +109,7 @@ const handleSave = () => {
 </script>
 
 <template>
-  <popup :show="show" :title="title" @on-close="emit('close')" class="max-w-6xl w-full">
+  <popup :show="show" :title="title" @on-close="emit('close')" guard class="max-w-6xl w-full">
     <div class="overflow-y-auto pr-2 max-h-[60vh]">
       <div v-if="loadedMismatch" class="mb-3 p-2 text-sm bg-yellow-50 border border-yellow-300 text-yellow-900">
         {{ loadedMismatch }}. Choose a method that fits the assessment type, or change the type.
@@ -148,15 +150,15 @@ const handleSave = () => {
           </div>
 
           <div v-else class="mb-2">
-            <FieldLabel class="font-bold" label="Assessment Regime" />
-            <select v-model="obj.assessment_regime_id" class="select w-full">
+            <FieldLabel class="font-bold" label="Assessment Regime" for="assessmentdata-assessmentdatacrud-assessment-regime" />
+            <select id="assessmentdata-assessmentdatacrud-assessment-regime" v-model="obj.assessment_regime_id" class="select w-full">
               <option v-for="r in lookups.regimes ?? []" :key="r.value" :value="r.value">{{ r.label }}</option>
             </select>
           </div>
 
           <div class="mb-2">
-            <FieldLabel class="font-bold" label="Assessment Type" />
-            <select v-model="obj.assessmenttype" class="select w-full">
+            <FieldLabel class="font-bold" label="Assessment Type" for="assessmentdata-assessmentdatacrud-assessment-type" />
+            <select id="assessmentdata-assessmentdatacrud-assessment-type" v-model="obj.assessmenttype" class="select w-full">
               <option v-for="t in lookups.assessment_types ?? []" :key="t.value" :value="t.value">{{ t.label }}</option>
             </select>
             <div class="text-xs text-nord3 mt-1">
@@ -166,8 +168,8 @@ const handleSave = () => {
           </div>
 
           <div class="mb-2">
-            <FieldLabel class="font-bold" :label="methodLabel(obj.assessmenttype)" />
-            <select v-model="method" class="select w-full" :disabled="!kind">
+            <FieldLabel class="font-bold" :label="methodLabel(obj.assessmenttype)" for="assessmentdata-assessmentdatacrud-methodlabel-obj-assessmenttype" />
+            <select id="assessmentdata-assessmentdatacrud-methodlabel-obj-assessmenttype" v-model="method" class="select w-full" :disabled="!kind">
               <option v-for="m in methodOptions" :key="m.value" :value="m.value">{{ m.label }}</option>
             </select>
             <div class="text-xs text-nord3 mt-1">
@@ -185,17 +187,17 @@ const handleSave = () => {
           <div class="mb-4 font-bold text-lg border-b border-nord4">Optional</div>
 
           <div class="mb-2">
-            <FieldLabel class="font-bold" label="Valid From" />
-            <DatetimePicker v-model="obj.from_time" />
+            <FieldLabel class="font-bold" label="Valid From" for="assessmentdata-assessmentdatacrud-valid-from" />
+            <DatetimePicker id="assessmentdata-assessmentdatacrud-valid-from" v-model="obj.from_time" />
           </div>
           <div class="mb-2">
-            <FieldLabel class="font-bold" label="Valid To" />
-            <DatetimePicker v-model="obj.to_time" />
+            <FieldLabel class="font-bold" label="Valid To" for="assessmentdata-assessmentdatacrud-valid-to" />
+            <DatetimePicker id="assessmentdata-assessmentdatacrud-valid-to" v-model="obj.to_time" />
             <div class="text-xs text-nord3 mt-1">When it stopped — set this rather than deleting the row.</div>
           </div>
           <div class="mb-2">
-            <FieldLabel class="font-bold" label="Description" />
-            <textarea class="input w-full" v-model="obj.assessmentmethodedescription" rows="3"
+            <FieldLabel class="font-bold" label="Description" for="assessmentdata-assessmentdatacrud-description" />
+            <textarea id="assessmentdata-assessmentdatacrud-description" class="input w-full" v-model="obj.assessmentmethodedescription" rows="3"
                       placeholder="free text, for anything the codes cannot say"></textarea>
           </div>
         </div>
@@ -204,7 +206,7 @@ const handleSave = () => {
 
     <div class="border-t border-gray-300 mt-4"></div>
     <div class="flex justify-end pt-2 gap-4">
-      <button class="button" @click="handleSave" :disabled="!isFormValid">
+      <button type="button" class="button button-primary" @click="handleSave" :disabled="saving || (!isFormValid)">
         {{ suggest && chosenRegimes.length > 1 ? `Save ${chosenRegimes.length} links` : "Save" }}
       </button>
       <button class="button" @click="emit('close')">Cancel</button>

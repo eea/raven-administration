@@ -1,4 +1,5 @@
 <script setup>
+import { downloadCsv } from "../../../helpers/utils";
 import { onMounted, computed, watch, ref } from "vue";
 import IconLink from "~icons/ph/link-simple-duotone";
 import Container from "../../../components/Container.vue";
@@ -88,10 +89,8 @@ onMounted(async () => {
   data.value = [];
   years.value = await Service.years();
   selectedYears.value = [years.value[0]]; // Initialize with first year as array
-  console.log(years.value);
 
   pollutantsAndAggregationProcess.value = await Service.pollutants_and_aggregationprocess();
-  console.log(pollutantsAndAggregationProcess.value);
 
   // Set initial pollutant from the first item in pollutantsAndAggregationProcess
   if (availablePollutants.value.length > 0) {
@@ -114,53 +113,11 @@ const showValues = async () => {
   };
 
   data.value = await Service.get(requestData);
-  console.log(data.value);
 };
 
 const exportToCSV = () => {
-  if (data.value.length === 0) {
-    alert("No data to export. Please show statistics first.");
-    return;
-  }
-
-  // Get column headers
-  const headers = cols.value.map((col) => col.headerName);
-  const fields = cols.value.map((col) => col.field);
-
-  // Build CSV content
-  let csvContent = headers.join(",") + "\n";
-
-  data.value.forEach((row) => {
-    const values = fields.map((field) => {
-      let value = row[field];
-      // Handle null/undefined
-      if (value === null || value === undefined) {
-        value = "";
-      }
-      // Escape quotes and wrap in quotes if contains comma
-      value = String(value).replace(/"/g, '""');
-      if (value.includes(",") || value.includes("\n") || value.includes('"')) {
-        value = `"${value}"`;
-      }
-      return value;
-    });
-    csvContent += values.join(",") + "\n";
-  });
-
-  // Create download link
-  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-  const link = document.createElement("a");
-  const url = URL.createObjectURL(blob);
-
   const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
-  const filename = `statistics_${selectedPollutant.value}_${selectedAggregationProcess.value}_${timestamp}.csv`;
-
-  link.setAttribute("href", url);
-  link.setAttribute("download", filename);
-  link.style.visibility = "hidden";
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
+  downloadCsv(data.value, cols.value, `statistics_${selectedPollutant.value}_${selectedAggregationProcess.value}_${timestamp}`);
 };
 </script>
 
@@ -171,21 +128,21 @@ const exportToCSV = () => {
     <container>
       <div class="flex gap-2">
         <div>
-          <div class="font-bold">Years</div>
-          <select class="select w-48 px-3 py-2" v-model="selectedYears" multiple size="5">
+          <label for="statistics-statistics-years" class="block font-bold">Years</label>
+          <select id="statistics-statistics-years" class="select w-48 px-3 py-2" v-model="selectedYears" multiple size="5">
             <option v-for="year in years" :key="year" :value="year">{{ year }}</option>
           </select>
           <div class="text-xs text-gray-500 mt-1">Hold Ctrl/Cmd to select multiple</div>
         </div>
         <div>
-          <div class="font-bold">Pollutants</div>
-          <select class="select w-48" v-model="selectedPollutant">
+          <label for="statistics-statistics-pollutants" class="block font-bold">Pollutants</label>
+          <select id="statistics-statistics-pollutants" class="select w-48" v-model="selectedPollutant">
             <option v-for="pollutant in availablePollutants" :key="pollutant" :value="pollutant">{{ pollutant }}</option>
           </select>
         </div>
         <div>
-          <div class="font-bold">Aggregation Process</div>
-          <select class="select w-48" v-model="selectedAggregationProcess">
+          <label for="statistics-statistics-aggregation-process" class="block font-bold">Aggregation Process</label>
+          <select id="statistics-statistics-aggregation-process" class="select w-48" v-model="selectedAggregationProcess">
             <option v-for="process in availableAggregationProcesses" :key="process" :value="process">{{ process }}</option>
           </select>
         </div>
@@ -201,12 +158,12 @@ const exportToCSV = () => {
 
       <div v-if="currentDirectiveInfo" class="text-xs flex gap-2">
         <div class="flex items-center gap-2">
-          <span class="w-3 h-3 rounded-full" :class="currentDirectiveInfo.directive1 ? 'bg-green-500' : 'bg-gray-300'"></span>
-          <span>Directive 2008/50</span>
+          <span class="w-3 h-3 rounded-full" :class="currentDirectiveInfo.directive1 ? 'bg-green-500' : 'bg-gray-300'" aria-hidden="true"></span>
+          <span>{{ currentDirectiveInfo.directive1 ? "Used in" : "Not used in" }} directive 2008/50</span>
         </div>
         <div class="flex items-center gap-2">
-          <span class="w-3 h-3 rounded-full" :class="currentDirectiveInfo.directive2 ? 'bg-green-500' : 'bg-gray-300'"></span>
-          <span>Directive 2024/2881</span>
+          <span class="w-3 h-3 rounded-full" :class="currentDirectiveInfo.directive2 ? 'bg-green-500' : 'bg-gray-300'" aria-hidden="true"></span>
+          <span>{{ currentDirectiveInfo.directive2 ? "Used in" : "Not used in" }} directive 2024/2881</span>
         </div>
       </div>
 

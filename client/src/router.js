@@ -67,7 +67,7 @@ const homeWithoutData = () => {
   if (c.processing) return "/processing/convert";
   if (c.qualitycontrol) return "/qualitycontrol/validate";
   if (c.exporting) return "/data/dataflow";
-  if (c.users) return "/acess/users";
+  if (c.users) return "/access/users";
   return "/forbidden";
 };
 
@@ -125,8 +125,10 @@ const routes = [
   { path: "/misc/plugins", component: PluginManager, name: "PluginManager" },
   { path: "/misc/upgrade", component: FinishTheUpgrade, name: "FinishTheUpgrade" },
 
-  { path: "/acess/users", component: Users, name: "Users" },
-  { path: "/acess/groups", component: Groups, name: "Groups" },
+  { path: "/access/users", component: Users, name: "Users" },
+  { path: "/access/groups", component: Groups, name: "Groups" },
+  // The spelling before 4.502.49.2, for bookmarks.
+  { path: "/acess/:page(users|groups)", redirect: (to) => `/access/${to.params.page}` },
 
   ...pluginRoutes,
 

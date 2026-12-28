@@ -1,4 +1,5 @@
 <script setup>
+import ask from "../../../helpers/ask";
 import { computed, ref, watch } from "vue";
 import Popup from "../../../components/Popup.vue";
 import Eventy from "../../../helpers/eventy";
@@ -93,7 +94,7 @@ const onSave = async () => {
 };
 
 const onDelete = async (row) => {
-  if (!confirm(`Delete the external result starting ${row.start_time}?`)) return;
+  if (!(await ask({ title: "Delete external result", text: `Are you sure you want to delete the result starting ${row.start_time}?`, okText: "Delete", danger: true }))) return;
   try {
     await Service.externalDelete(props.model.id, {
       start_time: row.start_time,
@@ -119,7 +120,7 @@ watch(() => props.show, (visible) => {
   <!-- body-class: the table below owns the scrolling, so its horizontal scrollbar
        stays at the visible bottom edge instead of below the full table. -->
   <popup :show="show" :title="`External gridded results — ${model?.id ?? ''}`"
-         @on-close="emit('close')" class="max-w-5xl w-full" body-class="flex-1 min-h-0 flex flex-col">
+         @on-close="emit('close')" class="max-w-5xl w-full" :guard="!!editing" body-class="flex-1 min-h-0 flex flex-col">
 
     <p class="text-xs text-nord3 mb-3 shrink-0">
       One row per timestep (AQR3 MRE), each naming a GeoTIFF that carries the values. Unlike
@@ -139,18 +140,18 @@ watch(() => props.show, (visible) => {
           <label class="block text-xs font-semibold text-nord3 mb-1">
             Start <span class="text-nord11">*</span>
           </label>
-          <input type="datetime-local" v-model="form.start_time" class="input w-full text-sm" />
+          <input type="datetime-local" v-model="form.start_time" aria-label="Start" class="input w-full text-sm" />
           <p class="text-[11px] text-nord3 mt-0.5">Part of the AQR3 key</p>
         </div>
         <div>
-          <label class="block text-xs font-semibold text-nord3 mb-1">End</label>
-          <input type="datetime-local" v-model="form.end_time" class="input w-full text-sm" />
+          <label for="models-modelresultsexternal-end" class="block text-xs font-semibold text-nord3 mb-1">End</label>
+          <input id="models-modelresultsexternal-end" type="datetime-local" v-model="form.end_time" class="input w-full text-sm" />
         </div>
         <div>
           <label class="block text-xs font-semibold text-nord3 mb-1">
             Aggregation process <span class="text-nord11">*</span>
           </label>
-          <select v-model="form.data_aggregation_process_id" class="input w-full text-sm">
+          <select v-model="form.data_aggregation_process_id" aria-label="Aggregation process" class="input w-full text-sm">
             <option :value="null">— select —</option>
             <option v-for="o in lookups.aggregation_processes" :key="o.value" :value="o.value">
               {{ o.label }}
@@ -159,29 +160,29 @@ watch(() => props.show, (visible) => {
           <p class="text-[11px] text-nord3 mt-0.5">Part of the AQR3 key</p>
         </div>
         <div>
-          <label class="block text-xs font-semibold text-nord3 mb-1">Pollutant</label>
-          <select v-model="form.pollutant_id" class="input w-full text-sm">
+          <label for="models-modelresultsexternal-pollutant" class="block text-xs font-semibold text-nord3 mb-1">Pollutant</label>
+          <select id="models-modelresultsexternal-pollutant" v-model="form.pollutant_id" class="input w-full text-sm">
             <option :value="null">— none —</option>
             <option v-for="o in lookups.pollutants" :key="o.value" :value="o.value">{{ o.label }}</option>
           </select>
         </div>
         <div>
-          <label class="block text-xs font-semibold text-nord3 mb-1">Unit</label>
-          <select v-model="form.unit_id" class="input w-full text-sm">
+          <label for="models-modelresultsexternal-unit" class="block text-xs font-semibold text-nord3 mb-1">Unit</label>
+          <select id="models-modelresultsexternal-unit" v-model="form.unit_id" class="input w-full text-sm">
             <option :value="null">— none —</option>
             <option v-for="o in lookups.units" :key="o.value" :value="o.value">{{ o.label }}</option>
           </select>
         </div>
         <div>
-          <label class="block text-xs font-semibold text-nord3 mb-1">Validity</label>
-          <select v-model="form.validity_id" class="input w-full text-sm">
+          <label for="models-modelresultsexternal-validity" class="block text-xs font-semibold text-nord3 mb-1">Validity</label>
+          <select id="models-modelresultsexternal-validity" v-model="form.validity_id" class="input w-full text-sm">
             <option :value="null">— none —</option>
             <option v-for="o in lookups.validities" :key="o.value" :value="o.value">{{ o.label }}</option>
           </select>
         </div>
         <div>
-          <label class="block text-xs font-semibold text-nord3 mb-1">Spatial resolution</label>
-          <select v-model="form.spatial_resolution" class="input w-full text-sm">
+          <label for="models-modelresultsexternal-spatial-resolution" class="block text-xs font-semibold text-nord3 mb-1">Spatial resolution</label>
+          <select id="models-modelresultsexternal-spatial-resolution" v-model="form.spatial_resolution" class="input w-full text-sm">
             <option :value="null">— none —</option>
             <option v-for="o in lookups.spatial_resolutions" :key="o.value" :value="o.value">
               {{ o.label }} m
@@ -189,8 +190,8 @@ watch(() => props.show, (visible) => {
           </select>
         </div>
         <div class="col-span-2">
-          <label class="block text-xs font-semibold text-nord3 mb-1">GeoTIFF file name</label>
-          <input type="text" v-model="form.geotiff_attachment" class="input w-full text-sm"
+          <label for="models-modelresultsexternal-geotiff-file-name" class="block text-xs font-semibold text-nord3 mb-1">GeoTIFF file name</label>
+          <input id="models-modelresultsexternal-geotiff-file-name" type="text" v-model="form.geotiff_attachment" class="input w-full text-sm"
                  placeholder="e.g. pm10_2024_NO.tif — max 250 chars, .tif or .tiff" />
           <p class="text-[11px] text-nord3 mt-0.5">
             The name of the file you upload to Reportnet 3; raven does not store the raster.

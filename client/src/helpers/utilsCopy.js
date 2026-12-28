@@ -7,7 +7,7 @@
  * @param {*} value - The value to escape
  * @returns {string} CSV-safe string
  */
-function escapeCsvValue(value) {
+export function escapeCsvValue(value) {
   if (value === null || value === undefined) return '';
 
   const str = String(value);

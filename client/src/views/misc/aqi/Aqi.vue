@@ -33,7 +33,6 @@ const load = async () => {
 };
 
 const addLevel = () => {
-  console.log("Adding new level");
   levels.value.push({ index: levels.value.length + 1, description: "", color: "#cccccc" });
   // Add a new range for each pollutant for the new level
   pollutant_groups.value.forEach((pg) => {
@@ -42,7 +41,6 @@ const addLevel = () => {
   });
 };
 const addPollutantGroup = () => {
-  console.log("Adding pollutant group");
   if (selectedPollutant.value && selectedTimestep.value) {
     var new_range = Aqi.add_pollutant_group(selectedPollutant.value, selectedTimestep.value, levels.value);
     pollutant_groups.value.push(new_range);
@@ -52,7 +50,6 @@ const addPollutantGroup = () => {
 };
 
 const removeLevel = () => {
-  console.log("Removing level");
   if (levels.value.length > 1) {
     levels.value.pop();
     // Remove the last range for each pollutant
@@ -63,7 +60,6 @@ const removeLevel = () => {
 };
 
 const removeAqi = () => {
-  console.log("Removing local AQI configuration");
   pollutant_groups.value = [];
   levels.value = [];
   aqiData.value = [];
@@ -80,10 +76,8 @@ const removeRange = (idx) => {
 };
 
 const save = async () => {
-  console.log("Saving AQI");
   const flattened = Aqi.flatten_pollutant_groups(pollutant_groups.value, levels.value);
 
-  console.log(flattened);
   if (flattened.length === 0) localStorage.removeItem("aqi_type");
 
   Eventy.showMessage("Saving AQI configuration. Please wait", "loading");
@@ -130,8 +124,8 @@ const isSaveDisabled = computed(() => {
           <tbody>
             <tr v-for="(level, idx) in levels" :key="idx">
               <td class="w-20">{{ level.index }}</td>
-              <td><input v-model="level.description" placeholder="Description" class="input w-full" /></td>
-              <td class="w-40"><input v-model="level.color" placeholder="Color (hex)" class="input w-full cursor-pointer" type="color" /></td>
+              <td><input v-model="level.description" :aria-label="`Description of level ${level.index}`" placeholder="Description" class="input w-full" /></td>
+              <td class="w-40"><input v-model="level.color" :aria-label="`Colour of level ${level.index}`" placeholder="Color (hex)" class="input w-full cursor-pointer" type="color" /></td>
             </tr>
           </tbody>
         </table>
@@ -148,10 +142,10 @@ const isSaveDisabled = computed(() => {
       <div class="h-full flex flex-col overflow-hidden">
         <h3 class="font-bold mb-2">Pollutant Groups</h3>
         <div class="flex gap-4">
-          <select class="select" v-model="selectedPollutant">
+          <select class="select" v-model="selectedPollutant" aria-label="Pollutant">
             <option v-for="pollutant in pollutants" :key="pollutant.value" :value="pollutant">{{ pollutant.label }}</option>
           </select>
-          <select class="select" v-model="selectedTimestep">
+          <select class="select" v-model="selectedTimestep" aria-label="Timestep">
             <option v-for="timestep in timesteps" :key="timestep.value" :value="timestep">{{ timestep.label }}</option>
           </select>
           <button class="button" @click="addPollutantGroup" :disabled="!selectedPollutant || !selectedTimestep || groupExists()">Add Pollutant Group</button>
@@ -174,8 +168,8 @@ const isSaveDisabled = computed(() => {
               <tbody>
                 <tr v-for="(r, rIdx) in pg.ranges" :key="rIdx">
                   <td class="w-20">{{ r.level }}</td>
-                  <td><input v-model.number="r.range_from" placeholder="From" class="input w-full" type="number" /></td>
-                  <td><input v-model.number="r.range_to" placeholder="To" class="input w-full" type="number" /></td>
+                  <td><input v-model.number="r.range_from" :aria-label="`Level ${r.level} from`" placeholder="From" class="input w-full" type="number" /></td>
+                  <td><input v-model.number="r.range_to" :aria-label="`Level ${r.level} to`" placeholder="To" class="input w-full" type="number" /></td>
                 </tr>
               </tbody>
             </table>

@@ -79,7 +79,7 @@ watch(() => props.show, (visible) => {
 
 <template>
   <popup :show="show" :title="`Upload gridded results — ${model?.id ?? ''}`"
-         @on-close="emit('close')" class="max-w-2xl w-full">
+         @on-close="emit('close')" guard class="max-w-2xl w-full">
 
     <p class="text-xs text-nord3 mb-3">
       Loads one timestep of modelled results (AQR3 MRI) from a GeoTIFF. Pixel values are
@@ -109,7 +109,7 @@ watch(() => props.show, (visible) => {
         <label class="block text-xs font-semibold text-nord3 mb-1">
           Spatial resolution <span class="text-nord11">*</span>
         </label>
-        <select v-model="form.spatial_resolution" class="input w-full text-sm">
+        <select v-model="form.spatial_resolution" aria-label="Spatial resolution" class="input w-full text-sm">
           <option :value="null">— select —</option>
           <option v-for="o in lookups.spatial_resolutions" :key="o.value" :value="o.value">
             {{ o.label }} m
@@ -121,7 +121,7 @@ watch(() => props.show, (visible) => {
         <label class="block text-xs font-semibold text-nord3 mb-1">
           Aggregation process <span class="text-nord11">*</span>
         </label>
-        <select v-model="form.data_aggregation_process_id" class="input w-full text-sm">
+        <select v-model="form.data_aggregation_process_id" aria-label="Aggregation process" class="input w-full text-sm">
           <option :value="null">— select —</option>
           <option v-for="o in lookups.aggregation_processes" :key="o.value" :value="o.value">
             {{ o.label }}
@@ -133,33 +133,33 @@ watch(() => props.show, (visible) => {
         <label class="block text-xs font-semibold text-nord3 mb-1">
           Start <span class="text-nord11">*</span>
         </label>
-        <input type="datetime-local" v-model="form.start" class="input w-full text-sm" />
+        <input type="datetime-local" v-model="form.start" aria-label="Start" class="input w-full text-sm" />
       </div>
 
       <div>
-        <label class="block text-xs font-semibold text-nord3 mb-1">End</label>
-        <input type="datetime-local" v-model="form.end" class="input w-full text-sm" />
+        <label for="models-modelresultsupload-end" class="block text-xs font-semibold text-nord3 mb-1">End</label>
+        <input id="models-modelresultsupload-end" type="datetime-local" v-model="form.end" class="input w-full text-sm" />
       </div>
 
       <div>
-        <label class="block text-xs font-semibold text-nord3 mb-1">Pollutant</label>
-        <select v-model="form.pollutant_id" class="input w-full text-sm">
+        <label for="models-modelresultsupload-pollutant" class="block text-xs font-semibold text-nord3 mb-1">Pollutant</label>
+        <select id="models-modelresultsupload-pollutant" v-model="form.pollutant_id" class="input w-full text-sm">
           <option :value="null">— none —</option>
           <option v-for="o in lookups.pollutants" :key="o.value" :value="o.value">{{ o.label }}</option>
         </select>
       </div>
 
       <div>
-        <label class="block text-xs font-semibold text-nord3 mb-1">Unit</label>
-        <select v-model="form.unit_id" class="input w-full text-sm">
+        <label for="models-modelresultsupload-unit" class="block text-xs font-semibold text-nord3 mb-1">Unit</label>
+        <select id="models-modelresultsupload-unit" v-model="form.unit_id" class="input w-full text-sm">
           <option :value="null">— none —</option>
           <option v-for="o in lookups.units" :key="o.value" :value="o.value">{{ o.label }}</option>
         </select>
       </div>
 
       <div>
-        <label class="block text-xs font-semibold text-nord3 mb-1">Validity</label>
-        <select v-model="form.validity_id" class="input w-full text-sm">
+        <label for="models-modelresultsupload-validity" class="block text-xs font-semibold text-nord3 mb-1">Validity</label>
+        <select id="models-modelresultsupload-validity" v-model="form.validity_id" class="input w-full text-sm">
           <option :value="null">— none —</option>
           <option v-for="o in lookups.validities" :key="o.value" :value="o.value">{{ o.label }}</option>
         </select>

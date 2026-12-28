@@ -123,7 +123,7 @@ const repair = async (task) => {
           <div class="flex items-baseline gap-2">
             <span
               class="text-xs font-bold uppercase tracking-wide px-2 py-0.5 rounded"
-              :class="t.severity === 'blocker' ? 'bg-nord11/20 text-nord11' : 'bg-nord13/20 text-nord3'"
+              :class="t.severity === 'blocker' ? 'bg-nord11/10 text-nord11' : 'bg-nord13/20 text-nord3'"
             >
               {{ t.severity === "blocker" ? "Must fix" : "Should fix" }}
             </span>

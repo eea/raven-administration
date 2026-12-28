@@ -115,7 +115,6 @@ const onLink = async () => {
     emit("linked");
     await load();
   } catch {
-    Eventy.hideMessage();
     // Request already surfaced the server message.
   } finally {
     saving.value = false;
@@ -161,8 +160,8 @@ const next = () => {
 
     <div class="flex gap-3 items-end mb-3 shrink-0">
       <div v-if="!embedded">
-        <div class="font-bold text-sm">Classification Year</div>
-        <select class="select w-32" v-model="year" :disabled="loading || saving" @change="load">
+        <label for="assessmentdata-generateassessmentdata-classification-year" class="block font-bold text-sm">Classification Year</label>
+        <select id="assessmentdata-generateassessmentdata-classification-year" class="select w-32" v-model="year" :disabled="loading || saving" @change="load">
           <option v-for="y in years" :key="y" :value="y">{{ y }}</option>
         </select>
       </div>

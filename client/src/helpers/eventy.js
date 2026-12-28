@@ -1,12 +1,22 @@
 import mitt from "mitt";
 const emitter = mitt();
 
+// Counted on the bus rather than in showMessage(), so plugins that emit are included.
+let message = 0;
+emitter.on("showMessage", () => message++);
+let requests = 0;
+
 const Eventy = {
   showProgress: () => {
+    requests++;
     emitter.emit("showProgress");
   },
+  // The bar goes away when the last of the running requests has finished.
   hideProgress: (ms = 500) => {
-    setTimeout(() => emitter.emit("hideProgress"), ms);
+    setTimeout(() => {
+      requests = Math.max(0, requests - 1);
+      if (requests === 0) emitter.emit("hideProgress");
+    }, ms);
   },
   failProgress: (s) => {
     emitter.emit("failProgress", s);
@@ -15,8 +25,12 @@ const Eventy = {
   showMessage: (msg, type) => {
     emitter.emit("showMessage", { msg, type });
   },
+  // Hides the message on screen now; one shown in the meantime stays.
   hideMessage: (ms = 0) => {
-    setTimeout(() => emitter.emit("hideMessage"), ms);
+    const shown = message;
+    setTimeout(() => {
+      if (shown === message) emitter.emit("hideMessage");
+    }, ms);
   },
   showHideMessage: (msg, type, duration = 5000) => {
     emitter.emit("showMessage", { msg, type });

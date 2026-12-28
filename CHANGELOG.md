@@ -4,6 +4,28 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- **User interface: keyboard, forms and clearer messages.** No migration.
+  - Everything can be used with the keyboard. Dialogs keep the focus, close with Escape and
+    give the focus back. Every grid with row actions has a "⋮" button at the end of the row;
+    Shift+F10 or the menu key opens the same menu, and Enter does what a double-click does.
+  - Forms with unsaved changes, and the R Notebook, ask before they are closed or the page is
+    left. Save is locked while saving, so a double click no longer sends a row twice.
+  - Delete questions name what is deleted, and Cancel has the focus.
+  - The server's reason for a failure stays on the screen; several pages hid it at once or
+    replaced it with a general text. An old message no longer closes a newer one early.
+  - Pages that fail to load say so, with "Try again", instead of showing an empty grid.
+  - Quick changes of year, period or series no longer show the slower, older answer.
+  - CSV downloads quote values that hold commas, quotes or line breaks. The filter on
+    Sampling point groups and the import log filters the rows; it only highlighted them.
+  - Latest data writes "(late)" or "(stopped)" after the date, not only a colour.
+  - Fields have labels for screen readers, and faint text and the default green are darker
+    (WCAG AA contrast).
+  - Import process -> Groups is now called "Sampling point groups". The addresses
+    `/acess/users` and `/acess/groups` are now `/access/...`; the old ones still work.
+  - The sign-in page loads without the grid library. Unused components and the
+    `chartjs-plugin-autocolors` package are removed, and only the icon sets in use are
+    installed (28 MB instead of 395 MB).
+
 - **Operations (migration 049).**
   - Nightly refresh: a failure makes the job exit 1, is written to the container's output
     and is shown on Misc -> Pre aggregation, with the error. The page also warns when the

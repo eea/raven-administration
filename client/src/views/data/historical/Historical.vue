@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted, watch } from "vue";
+import { ref, shallowRef, computed, onBeforeUnmount, onMounted, watch } from "vue";
 import { useRoute } from "vue-router";
 import Service from "./service";
 
@@ -55,7 +55,7 @@ const legendItems = ref([]);
 const hoveredLegendIndex = ref(-1);
 
 const route = useRoute();
-const gridData = ref([]);
+const gridData = shallowRef([]); // up to hundreds of thousands of rows; always replaced whole
 
 // Series contributed by plugins (e.g. external data sources), plotted alongside our own.
 const { pickers: extensionPickers, selections: extensionSelections, selectedCount: extensionCount, fetchSeries: fetchExtensionSeries } = useHistoricalExtension();
@@ -109,6 +109,11 @@ onMounted(async () => {
   if (route.query.ids || route.query.from || route.query.to) plotData();
 });
 
+onBeforeUnmount(() => {
+  chart?.destroy();
+  chart = null;
+});
+
 // Watch for chart display option changes and update chart without refetching data
 watch([beginAtZero, plotType], () => {
   if (chart && gridData.value.length > 0) {
@@ -136,7 +141,19 @@ const updateChart = () => {
   }
 };
 
+const plotting = ref(false);
 const plotData = async () => {
+  // One at a time: two would draw on the same canvas.
+  if (plotting.value) return;
+  plotting.value = true;
+  try {
+    await plot();
+  } finally {
+    plotting.value = false;
+  }
+};
+
+const plot = async () => {
   showPlot.value = true;
   Eventy.showMessage("Plotting data. Please wait", "loading");
   if (chart) {
@@ -437,12 +454,12 @@ const pivotData = computed(() => {
       <Container v-show="!collapsed">
         <div class="flex gap-2">
         <div>
-          <div class="font-bold">From</div>
-          <DatetimePicker v-model="fromtime" />
+          <label for="historical-historical-from" class="block font-bold">From</label>
+          <DatetimePicker id="historical-historical-from" v-model="fromtime" />
         </div>
         <div>
-          <div class="font-bold">To</div>
-          <DatetimePicker v-model="totime" />
+          <label for="historical-historical-to" class="block font-bold">To</label>
+          <DatetimePicker id="historical-historical-to" v-model="totime" />
         </div>
         <div>
           <br />
@@ -452,8 +469,8 @@ const pivotData = computed(() => {
 
       <div class="flex gap-6 bg-white border border-nord4 rounded p-2 self-start">
         <div class="flex gap-2">
-          <div class="font-bold self-center">Aggregation</div>
-          <select class="select self-center" v-model="meantype">
+          <label for="historical-historical-aggregation" class="block font-bold self-center">Aggregation</label>
+          <select id="historical-historical-aggregation" class="select self-center" v-model="meantype">
             <option value="1000">Raw</option>
             <option value="0">Original</option>
             <option value="1">Hour</option>
@@ -477,7 +494,7 @@ const pivotData = computed(() => {
             <span class="inline-block w-8 text-right">{{ coverage }}</span>
             %:
           </div>
-          <input type="range" min="0" max="100" step="1" v-model="coverage" class="self-center" :disabled="meantype === '1000' || meantype === '0'" :class="{ 'opacity-40': meantype === '1000' || meantype === '0' }" />
+          <input aria-label="Coverage in percent" type="range" min="0" max="100" step="1" v-model="coverage" class="self-center" :disabled="meantype === '1000' || meantype === '0'" :class="{ 'opacity-40': meantype === '1000' || meantype === '0' }" />
         </div>
       </div>
 
@@ -496,7 +513,7 @@ const pivotData = computed(() => {
       </div>
 
       <div class="mt-6">
-        <button class="button" @click="plotData" :disabled="nothingSelected">Plot data</button>
+        <button class="button" @click="plotData" :disabled="nothingSelected || plotting">Plot data</button>
       </div>
       </Container>
     </Transition>
@@ -535,7 +552,7 @@ const pivotData = computed(() => {
             <IconModify class="text-base" />
             Modify
           </button>
-          <button class="button flex items-center gap-1.5" @click="plotData" :disabled="nothingSelected">
+          <button class="button flex items-center gap-1.5" @click="plotData" :disabled="nothingSelected || plotting">
             <IconReplot class="text-base" />
             Re-plot
           </button>
@@ -547,23 +564,23 @@ const pivotData = computed(() => {
     <Container v-show="showPlot && hasLineSeries" class="mt-4 p-4! w-full h-96">
       <div class="flex justify-between mb-2 gap-4">
         <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <div v-for="(item, i) in legendItems" :key="item.label" class="flex items-center gap-1.5 cursor-pointer select-none" :style="{ opacity: item.hidden ? 0.35 : (hoveredLegendIndex === -1 || hoveredLegendIndex === i ? 1 : 0.35) }" @click="toggleSeries(i)" @mouseenter="onLegendHover(i)" @mouseleave="onLegendLeave">
+          <button v-for="(item, i) in legendItems" :key="item.label" type="button" :aria-pressed="!item.hidden" class="flex items-center gap-1.5 cursor-pointer select-none" :style="{ opacity: item.hidden ? 0.35 : (hoveredLegendIndex === -1 || hoveredLegendIndex === i ? 1 : 0.35) }" @click="toggleSeries(i)" @mouseenter="onLegendHover(i)" @mouseleave="onLegendLeave">
             <div :style="{ width: '8px', height: '8px', borderRadius: '50%', background: item.color, flexShrink: 0 }"></div>
             <span class="text-xs text-nord3">{{ item.label }}</span>
-          </div>
+          </button>
         </div>
         <div class="flex items-center gap-6 shrink-0">
           <div v-if="hasWindDirection" class="flex gap-2">
-            <label class="self-center cursor-pointer font-bold" @click="showWindRose = !showWindRose">Wind rose:</label>
-            <input type="checkbox" class="self-center" v-model="showWindRose" />
+            <label for="historical-windrose" class="self-center cursor-pointer font-bold">Wind rose:</label>
+            <input id="historical-windrose" type="checkbox" class="self-center" v-model="showWindRose" />
           </div>
           <div class="flex gap-2">
-            <label class="self-center cursor-pointer font-bold" @click="beginAtZero = !beginAtZero">Start Y-axis at zero:</label>
-            <input type="checkbox" class="self-center" v-model="beginAtZero" />
+            <label for="historical-zero" class="self-center cursor-pointer font-bold">Start Y-axis at zero:</label>
+            <input id="historical-zero" type="checkbox" class="self-center" v-model="beginAtZero" />
           </div>
           <div class="flex gap-2">
-            <label class="self-center cursor-pointer font-bold" @click="plotType = plotType === 'bar' ? 'line' : 'bar'">Bar chart:</label>
-            <input type="checkbox" class="self-center" :checked="plotType === 'bar'" @change="plotType = plotType === 'bar' ? 'line' : 'bar'" />
+            <label for="historical-bar" class="self-center cursor-pointer font-bold">Bar chart:</label>
+            <input id="historical-bar" type="checkbox" class="self-center" :checked="plotType === 'bar'" @change="plotType = plotType === 'bar' ? 'line' : 'bar'" />
           </div>
         </div>
       </div>
@@ -583,10 +600,10 @@ const pivotData = computed(() => {
     <!-- Straight on the page background (no card) to save margins; tall enough for ~10 rows. -->
     <div v-show="showPlot && (hasLineSeries || pnsdTableRows.length > 0)" class="flex-1 mt-4 flex flex-col min-h-[440px]">
       <div v-if="hasLineSeries" class="flex justify-end mb-2">
-        <div class="flex items-center gap-1.5 cursor-pointer select-none text-sm font-bold" @click="pivotView = !pivotView" :title="pivotView ? 'Switch to row view' : 'Switch to pivot view'">
+        <button type="button" class="flex items-center gap-1.5 cursor-pointer select-none text-sm font-bold" @click="pivotView = !pivotView" :title="pivotView ? 'Switch to row view' : 'Switch to pivot view'">
           <component :is="pivotView ? IconList : IconPivot" class="text-base text-nord10" />
           {{ pivotView ? "Row view" : "Pivot view" }}
-        </div>
+        </button>
       </div>
       <div v-if="hasLineSeries" class="flex-1 min-h-[400px]">
         <DataTable v-if="!pivotView" :columns="gridDataColumns" :data="filteredGridData" :get-row-style="getRowStyle"></DataTable>
@@ -600,10 +617,10 @@ const pivotData = computed(() => {
               — {{ pnsdPivotView ? "one row per scan, one column per size bin" : "one row per size bin" }}{{ pnsdAggregated ? `, ${pnsdQuery.aggregate}ly mean of valid scans` : "" }}
             </span>
           </div>
-          <div class="flex items-center gap-1.5 cursor-pointer select-none text-sm font-bold" @click="pnsdPivotView = !pnsdPivotView" :title="pnsdPivotView ? 'Switch to row view' : 'Switch to pivot view'">
+          <button type="button" class="flex items-center gap-1.5 cursor-pointer select-none text-sm font-bold" @click="pnsdPivotView = !pnsdPivotView" :title="pnsdPivotView ? 'Switch to row view' : 'Switch to pivot view'">
             <component :is="pnsdPivotView ? IconList : IconPivot" class="text-base text-nord10" />
             {{ pnsdPivotView ? "Row view" : "Pivot view" }}
-          </div>
+          </button>
         </div>
         <div class="flex-1 min-h-[400px]">
           <DataTable v-if="!pnsdPivotView" :key="'pnsd-rows'" :columns="pnsdTableColumns" :data="pnsdTableRows" :get-row-style="pnsdRowStyle"></DataTable>

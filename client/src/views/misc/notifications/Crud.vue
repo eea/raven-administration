@@ -14,7 +14,7 @@ const props = defineProps({
 });
 const $emit = defineEmits(["on-close"]);
 
-const title = ref("Add/Edit Notifications");
+const title = computed(() => (props.data?.name ? "Edit Notification" : "Add Notification"));
 const obj = ref(null);
 const selectAll = ref(false);
 const gridApi = ref(null);
@@ -47,14 +47,15 @@ watch(
       obj.value = JSON.parse(JSON.stringify(props.data));
       obj.value.originalname = props.data.name;
       if (obj.value.sampling_points && obj.value.sampling_points.length === 0) selectAll.value = true;
-      // console.log(obj.value);
     }
     // Update grid selection when dialog opens
     setTimeout(() => updateGridSelection(), 150);
   }
 );
 
+const saving = ref(false);
 const onSave = async () => {
+  if (saving.value) return;
   var o = {
     originalname: obj.value.originalname ?? null,
     name: obj.value.name,
@@ -62,10 +63,14 @@ const onSave = async () => {
     enabled: obj.value.enabled || false,
     sampling_points: selectAll.value ? [] : JSON.parse(JSON.stringify(obj.value.sampling_points || []))
   };
-  console.log(o);
 
   Eventy.showMessage("Saving data, Please wait!", "loading");
-  await Service.save(o);
+  saving.value = true;
+  try {
+    await Service.save(o);
+  } finally {
+    saving.value = false;
+  }
   Eventy.showHideMessage(`Notification saved`, "success", 5000);
   $emit("on-close", true);
 };
@@ -120,23 +125,23 @@ const samplingPointColumns = [
 </script>
 
 <template>
-  <popup :title="title" :show="show" @on-close="$emit('on-close', false)" class="w-[95%] h-[95%]">
+  <popup :title="title" :show="show" @on-close="$emit('on-close', false)" guard class="w-[95%] h-[95%]">
     <div class="flex flex-col gap-4 h-full">
       <div class="flex gap-2 text-sm mt-4">
         <div class="w-1/6">
-          <label class="font-bold">Name</label>
+          <label for="notifications-crud-name" class="font-bold">Name</label>
           <br />
-          <input class="input w-full" type="text" v-model="obj.name" />
+          <input id="notifications-crud-name" class="input w-full" type="text" v-model="obj.name" />
         </div>
         <div class="w-4/6">
-          <label class="font-bold">Emails (semicolon-separated)</label>
+          <label for="notifications-crud-emails-semicolon-separated" class="font-bold">Emails (semicolon-separated)</label>
           <br />
-          <input class="input w-full" type="text" v-model="obj.emails" />
+          <input id="notifications-crud-emails-semicolon-separated" class="input w-full" type="text" v-model="obj.emails" />
         </div>
         <div class="w-1/6">
-          <label class="font-bold">Enabled</label>
+          <label for="notifications-crud-enabled" class="font-bold">Enabled</label>
           <br />
-          <input type="checkbox" class="mt-2 ml-1" v-model="obj.enabled" />
+          <input id="notifications-crud-enabled" type="checkbox" class="mt-2 ml-1" v-model="obj.enabled" />
         </div>
       </div>
 
@@ -146,7 +151,7 @@ const samplingPointColumns = [
 
       <!-- BUTTONS -->
       <div class="flex justify-end gap-4">
-        <button class="button" :disabled="!obj.name || !obj.emails" @click="onSave">Save</button>
+        <button class="button button-primary" :disabled="saving || !obj.name || !obj.emails" @click="onSave">Save</button>
         <button class="button" @click="$emit('on-close', false)">Cancel</button>
       </div>
     </div>

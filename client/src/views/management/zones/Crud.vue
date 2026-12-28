@@ -8,6 +8,8 @@ import Eventy from "../../../helpers/eventy";
 import Service from "./service";
 
 const props = defineProps({
+  // While the row is being saved: a second click would send it twice.
+  saving: Boolean,
   show: Boolean,
   isEdit: Boolean,
   options: Object,
@@ -200,7 +202,7 @@ const handleClose = () => {
 </script>
 
 <template>
-  <popup :show="show" :title="isEdit ? 'Edit Zone' : 'Create Zone'" @on-close="handleClose" class="max-w-[60rem] w-[60rem]">
+  <popup :show="show" :title="isEdit ? 'Edit Zone' : 'Add Zone'" @on-close="handleClose" guard class="max-w-[60rem] w-[60rem]">
     <!-- Content Section with Scrollbar -->
     <div class="overflow-y-auto pr-2 max-h-[60vh]">
       <div class="mb-4 font-bold text-base border-b border-nord4">Required</div>
@@ -208,17 +210,17 @@ const handleClose = () => {
         <div class="mb-2" v-for="prop in props.options.properties" :key="prop.prop">
           <div v-if="!prop.enableInEdit && prop.type != 'gridOnly' && isEdit">
             <div class="font-bold">{{ prop.label }}:</div>
-            <input class="input w-full" v-model="obj[prop.prop]" :disabled="true" />
+            <input class="input w-full" v-model="obj[prop.prop]" :aria-label="prop.label" :disabled="true" />
           </div>
 
           <div v-else :class="{ 'crud-missing': showMissing && prop.required && prop.type != 'custom' && isMissing(prop) }">
             <div v-if="prop.type == 'text' || prop.type == 'number'">
               <div class="font-bold">{{ prop.label }}:</div>
-              <input :type="prop.type" class="input w-full" v-model="obj[prop.prop]" :placeholder="prop.placeholder" />
+              <input :type="prop.type" class="input w-full" v-model="obj[prop.prop]" :aria-label="prop.label" :placeholder="prop.placeholder" />
             </div>
             <div v-else-if="prop.type == 'lookup'">
               <div class="font-bold">{{ prop.label }}:</div>
-              <select v-model="obj[prop.prop_id]" class="select w-full">
+              <select v-model="obj[prop.prop_id]" :aria-label="prop.label" class="select w-full">
                 <option v-if="!prop.required" :value="null">(none)</option>
                 <option v-for="opt in options.lookups[prop.lookup]" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
               </select>
@@ -230,8 +232,8 @@ const handleClose = () => {
           <div class="font-bold">Geometry (GeoJSON):</div>
           <div class="flex gap-2 items-center mb-2">
             <div class="flex flex-col gap-1">
-              <label class="text-sm">EPSG of the file to upload:</label>
-              <select v-model="sourceEpsg" class="select">
+              <label for="zones-crud-epsg-of-the-file-to-upload" class="text-sm">EPSG of the file to upload:</label>
+              <select id="zones-crud-epsg-of-the-file-to-upload" v-model="sourceEpsg" class="select">
                 <option :value="4326">EPSG:4326 (WGS84)</option>
                 <option :value="4258">EPSG:4258 (ETRS89)</option>
                 <option :value="3035">EPSG:3035 (LAEA)</option>
@@ -279,7 +281,7 @@ const handleClose = () => {
       <!-- A disabled button gets no mouse events; the wrapper carries the hover text
            and the click that outlines the empty fields. -->
       <span :title="isFormValid ? '' : missingText" @click="triedSave = !isFormValid || triedSave">
-        <button class="button" @click="handleSave" :disabled="!isFormValid">Save</button>
+        <button type="button" class="button button-primary" @click="handleSave" :disabled="saving || (!isFormValid)">Save</button>
       </span>
       <button class="button" @click="handleClose">Cancel</button>
     </div>

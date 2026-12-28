@@ -158,7 +158,6 @@ const onGenerate = async () => {
     emit("generated");
     await load();
   } catch {
-    Eventy.hideMessage();
     // Request already surfaced the server message.
   } finally {
     saving.value = false;
@@ -199,8 +198,8 @@ const next = () => {
 
     <div class="flex gap-3 items-end mb-3 shrink-0">
       <div v-if="!embedded">
-        <div class="font-bold text-sm">Classification Year</div>
-        <select class="select w-32" v-model="year" :disabled="loading || saving">
+        <label for="assessmentregimes-generateregimes-classification-year" class="block font-bold text-sm">Classification Year</label>
+        <select id="assessmentregimes-generateregimes-classification-year" class="select w-32" v-model="year" :disabled="loading || saving">
           <option v-for="y in years" :key="y" :value="y">{{ y }}</option>
         </select>
       </div>
@@ -216,8 +215,8 @@ const next = () => {
       <div class="flex-1"></div>
 
       <div>
-        <div class="font-bold text-sm">Classification Document</div>
-        <select class="select w-64" v-model="document" :disabled="saving">
+        <label for="assessmentregimes-generateregimes-classification-document" class="block font-bold text-sm">Classification Document</label>
+        <select id="assessmentregimes-generateregimes-classification-document" class="select w-64" v-model="document" :disabled="saving">
           <option value="">— leave empty —</option>
           <option v-for="d in lookups.documents ?? []" :key="d.value" :value="d.value">
             {{ d.label }}

@@ -267,14 +267,14 @@ const onDownload = () => {
     <container>
       <div class="flex gap-3">
         <div>
-          <div class="font-bold">Station</div>
-          <select class="select w-56" v-model="stationId">
+          <label for="verify-verify-station" class="block font-bold">Station</label>
+          <select id="verify-verify-station" class="select w-56" v-model="stationId">
             <option v-for="opt in cmp_stations" :key="opt.id" :value="opt.id">{{ stationLabel(opt) }}</option>
           </select>
         </div>
         <div>
-          <div class="font-bold">Year</div>
-          <select class="select w-40" v-model="year">
+          <label for="verify-verify-year" class="block font-bold">Year</label>
+          <select id="verify-verify-year" class="select w-40" v-model="year">
             <option v-for="y in cmp_years" :key="y" :value="y">{{ y }}</option>
           </select>
         </div>
@@ -286,10 +286,10 @@ const onDownload = () => {
           <div>&nbsp;</div>
           <div class="flex items-center gap-2 h-9">
             <FavoritesPicker title="Filter by favorite" @select="applyFavorite" />
-            <div v-if="activeFavorite" class="flex items-center gap-1 px-2 py-0.5 rounded-full bg-nord6 border border-nord4 text-xs text-nord2 cursor-pointer hover:border-nord11 select-none" title="Clear favorite filter" @click="activeFavorite = null">
+            <button type="button" v-if="activeFavorite" class="flex items-center gap-1 px-2 py-0.5 rounded-full bg-nord6 border border-nord4 text-xs text-nord2 cursor-pointer hover:border-nord11 select-none" title="Clear favorite filter" @click="activeFavorite = null">
               <span class="truncate max-w-40">{{ activeFavorite.name }}</span>
               <icon-close class="text-nord3" />
-            </div>
+            </button>
           </div>
         </div>
       </div>

@@ -35,6 +35,13 @@ const onSelect = (favorite) => {
   emit("select", favorite);
 };
 
+// Closes the list, not the dialog it may be in.
+const onEscape = (e) => {
+  if (!open.value) return;
+  e.preventDefault();
+  open.value = false;
+};
+
 const onDocumentClick = (e) => {
   if (root.value && !root.value.contains(e.target)) open.value = false;
 };
@@ -44,18 +51,18 @@ onUnmounted(() => document.removeEventListener("mousedown", onDocumentClick));
 </script>
 
 <template>
-  <div ref="root" class="relative inline-block">
-    <CircleHover :title="title" @click="toggle">
+  <div ref="root" class="relative inline-block" @keydown.esc="onEscape">
+    <CircleHover :title="title" :aria-label="title" :aria-expanded="open" @click="toggle">
       <icon-star class="text-nord10 text-sm self-center" />
     </CircleHover>
 
     <div v-if="open" class="absolute left-0 z-120 bg-white border border-nord4 rounded shadow-xl min-w-64 max-h-72 overflow-y-auto py-1" :class="direction === 'up' ? 'bottom-7' : 'top-7'">
       <div v-if="loading" class="px-4 py-2 text-sm text-nord3 select-none">Loading…</div>
       <div v-else-if="!favorites.length" class="px-4 py-2 text-sm text-nord3 select-none">No favorites yet — save one from the Dashboard</div>
-      <div v-else v-for="f in favorites" :key="f.id" class="px-4 py-2 text-sm hover:bg-nord6 cursor-pointer flex justify-between gap-4" @click="onSelect(f)">
+      <button v-else v-for="f in favorites" :key="f.id" type="button" class="w-full text-left px-4 py-2 text-sm hover:bg-nord6 flex justify-between gap-4" @click="onSelect(f)">
         <span class="truncate">{{ f.name }}</span>
         <span class="text-nord3 shrink-0">{{ (f.config?.seriesIds || []).length }} series</span>
-      </div>
+      </button>
     </div>
   </div>
 </template>

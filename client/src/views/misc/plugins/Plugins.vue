@@ -4,7 +4,6 @@ import CommonLayout from "../../../components/CommonLayout.vue";
 import Popup from "../../../components/Popup.vue";
 import Confirm from "../../../components/Confirm.vue";
 import Eventy from "../../../helpers/eventy";
-import { escapeHtml } from "../../../helpers/utils";
 import PluginService from "./service";
 
 // Plugin modules from installed frontend plugins (build-time glob — dev mode / Docker Compose)
@@ -208,25 +207,27 @@ const getConfigSchema = (pluginId) => {
     <confirm
       :show="showUninstall"
       title="Remove plugin"
-      :text="`Remove <strong>${escapeHtml(uninstallTarget?.name)}</strong>? This will delete all plugin files. This cannot be undone.`"
+      :text="`Remove ${uninstallTarget?.name}? This deletes all plugin files and cannot be undone.`"
+      ok-text="Remove"
+      danger
       @ok="uninstall"
       @close="showUninstall = false"
     />
 
     <!-- Config Popup -->
-    <popup :show="showConfig" :title="`Configure: ${configPlugin?.name}`" @on-close="closeConfig" class="max-w-xl w-full">
+    <popup :show="showConfig" :title="`Configure: ${configPlugin?.name}`" @on-close="closeConfig" guard class="max-w-xl w-full">
       <div v-if="getConfigSchema(configPlugin?.id).length > 0">
         <div class="mb-3" v-for="field in getConfigSchema(configPlugin?.id)" :key="field.key">
           <div class="font-bold mb-1">{{ field.label }}:</div>
-          <input v-if="field.type === 'text'" type="text" class="input w-full" :placeholder="field.placeholder" v-model="configData[field.key]" />
-          <input v-else-if="field.type === 'number'" type="number" class="input w-full" :placeholder="field.placeholder" v-model="configData[field.key]" />
-          <div v-else-if="field.type === 'checkbox'" class="flex gap-2 cursor-pointer" @click="configData[field.key] = !configData[field.key]">
-            <input type="checkbox" :checked="configData[field.key]" class="self-center" readonly />
+          <input v-if="field.type === 'text'" type="text" class="input w-full" :placeholder="field.placeholder" v-model="configData[field.key]" :aria-label="field.label" />
+          <input v-else-if="field.type === 'number'" type="number" class="input w-full" :placeholder="field.placeholder" v-model="configData[field.key]" :aria-label="field.label" />
+          <label v-else-if="field.type === 'checkbox'" class="flex gap-2 cursor-pointer">
+            <input type="checkbox" v-model="configData[field.key]" class="self-center" />
             <span class="self-center text-sm text-nord3">{{ field.label }}</span>
-          </div>
+          </label>
           <div v-else-if="field.type === 'image'" class="flex flex-col gap-2">
             <img v-if="configData[field.key]" :src="configData[field.key]" class="h-10 w-10 object-contain border border-nord4 rounded" />
-            <input type="file" accept="image/*" class="input w-full" @change="onImageField(field.key, $event)" />
+            <input type="file" :aria-label="field.label" accept="image/*" class="input w-full" @change="onImageField(field.key, $event)" />
             <div class="text-xs text-nord3">Max 100 KB. Changes take effect after saving and reloading the page.</div>
             <button v-if="configData[field.key]" class="button text-xs self-start" @click="configData[field.key] = ''">Remove image</button>
           </div>
@@ -238,7 +239,7 @@ const getConfigSchema = (pluginId) => {
         This plugin has no configurable settings.
       </div>
       <div class="border-t border-gray-300 mt-4 pt-3 flex gap-3 justify-end">
-        <button class="button" @click="saveConfig">Save</button>
+        <button class="button button-primary" @click="saveConfig">Save</button>
         <button class="button" @click="closeConfig">Cancel</button>
       </div>
     </popup>
@@ -285,13 +286,13 @@ const getConfigSchema = (pluginId) => {
                       @click="install(updatable[plugin.id])" :title="`Update to v${updatable[plugin.id].version}`">
                 🆙 v{{ updatable[plugin.id].version }}
               </button>
-              <div class="flex items-center gap-2 cursor-pointer" @click="toggle(plugin)">
+              <button type="button" role="switch" :aria-checked="!!plugin.enabled" :aria-label="`${plugin.name} enabled`" class="flex items-center gap-2" @click="toggle(plugin)">
                 <div class="text-sm">{{ plugin.enabled ? 'Enabled' : 'Disabled' }}</div>
                 <div :class="['w-10 h-5 rounded-full transition-colors', plugin.enabled ? 'bg-nord14' : 'bg-nord4']" class="relative">
                   <div :class="['absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform', plugin.enabled ? 'translate-x-5' : 'translate-x-0.5']"></div>
                 </div>
-              </div>
-              <button class="button text-sm text-nord11" @click="confirmUninstall(plugin)" title="Remove plugin">🗑️</button>
+              </button>
+              <button class="button text-sm text-nord11" @click="confirmUninstall(plugin)" title="Remove plugin" :aria-label="`Remove ${plugin.name}`">🗑️</button>
             </div>
           </div>
         </div>

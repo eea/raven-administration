@@ -4,7 +4,7 @@ const ErrorParser = {
     
     // Handle 404
     if (error.response?.status == 404) {
-      message = "Route not found";
+      message = error.response.data?.msg || error.response.data?.error || "Route not found";
     } 
     // Handle 400 validation errors
     else if (error.response?.status == 400) {
@@ -17,7 +17,6 @@ const ErrorParser = {
     } 
     // Handle other errors
     else if (error.response) {
-      console.log("Error response: ", error.response);
       message = error.response.data?.msg || error.response.data?.error || "Something went wrong!";
     }
     // Handle network errors

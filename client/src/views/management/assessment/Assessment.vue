@@ -1,4 +1,5 @@
 <script setup>
+import useLatestRequest from "../../../composables/useLatestRequest";
 import { yesNoNaLabel } from "../../../helpers/yesNoNa.js";
 import { computed, onMounted, provide, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -8,7 +9,6 @@ import DataTable from "../../../components/DataTable.vue";
 import ComplianceFeedback from "../../../components/ComplianceFeedback.vue";
 import HelpText from "../../../components/HelpText.vue";
 import Eventy from "../../../helpers/eventy";
-import { escapeHtml } from "../../../helpers/utils";
 import GenerateRegimes from "../assessmentregimes/GenerateRegimes.vue";
 import LinkedMethods from "../assessmentregimes/LinkedMethods.vue";
 import GenerateAssessmentData from "../assessmentdata/GenerateAssessmentData.vue";
@@ -155,7 +155,7 @@ const regimeLabel = (r) => [r.zone, r.pollutant,
 
 const pendingDelete = ref(null);
 const deleteText = computed(() => (pendingDelete.value
-  ? `<strong>${escapeHtml(regimeLabel(pendingDelete.value))}</strong><br>${escapeHtml(pendingDelete.value.id)}<br><br>` +
+  ? `${regimeLabel(pendingDelete.value)}\n${pendingDelete.value.id}\n\n` +
     "Its links and compliance rows go with it."
   : ""));
 
@@ -251,16 +251,19 @@ const camColumns = [
 ];
 const camRowStyle = (p) => (p.data?.deletion ? { opacity: 0.5, textDecoration: "line-through" } : null);
 
+const latestCompliance = useLatestRequest();
 const loadCompliance = async () => {
+  const isLatest = latestCompliance.next();
   camLoading.value = true;
   try {
     const lookups = await ComplianceService.lookups();
     camYears.value = lookups?.years ?? [];
-    camRows.value = calculated.value ? (await ComplianceService.get(year.value)) ?? [] : [];
+    const rows = calculated.value ? (await ComplianceService.get(year.value)) ?? [] : [];
+    if (isLatest()) camRows.value = rows;
   } catch {
     Eventy.showHideMessage("Could not load compliance.", "error", 4000);
   } finally {
-    camLoading.value = false;
+    if (isLatest()) camLoading.value = false;
   }
 };
 
@@ -273,7 +276,6 @@ const recalculate = async () => {
     await loadCompliance();
     rawVersion.value++;
   } catch {
-    Eventy.hideMessage();
     // Request already surfaced the server message.
   } finally {
     running.value = false;
@@ -358,14 +360,14 @@ onMounted(async () => {
 <template>
   <common-layout>
     <linked-methods :show="!!linksRegime" :regime="linksRegime" @close="onLinksPopupClosed" />
-    <confirm :show="!!pendingDelete" title="Delete regime" :text="deleteText"
+    <confirm :show="!!pendingDelete" title="Delete regime" :text="deleteText" ok-text="Delete" danger
              @close="pendingDelete = null" @ok="deleteRegime" />
 
     <!-- Page header: title, year, help and stepper on one surface -->
     <header class="card p-3 sm:p-4 mb-3 shrink-0">
     <div class="flex flex-wrap items-center gap-3 mb-1">
       <h1 class="font-display font-bold text-xl text-nord0">Assessment</h1>
-      <select v-model="year" class="select w-28 text-sm" title="Classification and reporting year">
+      <select v-model="year" aria-label="Year" class="select w-28 text-sm" title="Classification and reporting year">
         <option v-for="y in years" :key="y" :value="y">{{ y }}</option>
       </select>
     </div>

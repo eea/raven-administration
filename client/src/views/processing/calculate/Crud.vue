@@ -3,6 +3,8 @@ import { ref, computed, watch } from "vue";
 import Popup from "../../../components/Popup.vue";
 
 const props = defineProps({
+  // While the row is being saved: a second click would send it twice.
+  saving: Boolean,
   show: Boolean,
   isEdit: Boolean,
   selectedValue: Object,
@@ -75,28 +77,28 @@ const onSave = () => {
 </script>
 
 <template>
-  <popup :show="show" :title="isEdit ? 'Edit Calculation' : 'Add Calculation'" @on-close="$emit('close')" class="w-[50%]">
+  <popup :show="show" :title="isEdit ? 'Edit Calculation' : 'Add Calculation'" @on-close="$emit('close')" guard class="w-[50%]">
     <div class="mb-4 font-bold text-base border-b">Required</div>
 
     <div class="mb-2">
-      <div class="font-bold">Station:</div>
-      <select v-model="station" class="select w-full" :disabled="isEdit">
+      <label for="calculate-crud-station" class="block font-bold">Station:</label>
+      <select id="calculate-crud-station" v-model="station" class="select w-full" :disabled="isEdit">
         <option value="">Select station</option>
         <option v-for="a in cmp_stations" :key="a" :value="a">{{ a }}</option>
       </select>
     </div>
 
     <div class="mb-2">
-      <div class="font-bold">Primary:</div>
-      <select v-model="obj.primary" class="select w-full">
+      <label for="calculate-crud-primary" class="block font-bold">Primary:</label>
+      <select id="calculate-crud-primary" v-model="obj.primary" class="select w-full">
         <option value="">Select primary</option>
         <option v-for="a in cmp_primary_options" :key="a.value" :value="a.value">{{ a.label }}</option>
       </select>
     </div>
 
     <div class="mb-2">
-      <div class="font-bold">Operator:</div>
-      <select v-model="obj.operator" class="select w-full">
+      <label for="calculate-crud-operator" class="block font-bold">Operator:</label>
+      <select id="calculate-crud-operator" v-model="obj.operator" class="select w-full">
         <option value="">Select operator</option>
         <option value="+">+</option>
         <option value="-">-</option>
@@ -104,16 +106,16 @@ const onSave = () => {
     </div>
 
     <div class="mb-2">
-      <div class="font-bold">Secondary:</div>
-      <select v-model="obj.secondary" class="select w-full">
+      <label for="calculate-crud-secondary" class="block font-bold">Secondary:</label>
+      <select id="calculate-crud-secondary" v-model="obj.secondary" class="select w-full">
         <option value="">Select secondary</option>
         <option v-for="a in cmp_secondary_options" :key="a.value" :value="a.value">{{ a.label }}</option>
       </select>
     </div>
 
     <div class="mb-2">
-      <div class="font-bold">Result:</div>
-      <select v-model="obj.result" class="select w-full">
+      <label for="calculate-crud-result" class="block font-bold">Result:</label>
+      <select id="calculate-crud-result" v-model="obj.result" class="select w-full">
         <option value="">Select result</option>
         <option v-for="a in cmp_result_options" :key="a.value" :value="a.value">{{ a.label }}</option>
       </select>
@@ -129,7 +131,7 @@ const onSave = () => {
 
     <!-- BUTTONS -->
     <div class="flex justify-end gap-4 mt-4">
-      <button class="button" :disabled="!obj.primary || !obj.operator || !obj.secondary || !obj.result" @click="onSave">Save</button>
+      <button type="button" class="button button-primary" :disabled="saving || (!obj.primary || !obj.operator || !obj.secondary || !obj.result)" @click="onSave">Save</button>
       <button class="button" @click="$emit('close')">Cancel</button>
     </div>
   </popup>

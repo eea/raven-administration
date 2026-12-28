@@ -67,8 +67,9 @@ const spDisplayLabel = (sp) => sp.label.split(", ").slice(1).join(", ");
 const confirmDeleteGroupText = computed(() => {
   if (!selectedGroup.value) return "";
   const count = Number(selectedGroup.value.member_count);
-  if (count === 0) return "Are you sure you want to delete this group?";
-  return `This will ungroup <strong>${count}</strong> sampling point${count === 1 ? "" : "s"}. Are you sure?`;
+  const name = selectedGroup.value.name ?? "this group";
+  if (count === 0) return `Are you sure you want to delete ${name}?`;
+  return `Are you sure you want to delete ${name}? Its ${count} sampling point${count === 1 ? "" : "s"} will no longer be grouped.`;
 });
 
 const onShowAdd = () => {
@@ -142,16 +143,18 @@ const onPopupStationChange = () => {
       :show="showConfirmDeleteGroup"
       title="Delete group"
       :text="confirmDeleteGroupText"
+      ok-text="Delete"
+      danger
       @close="showConfirmDeleteGroup = false"
       @ok="onDeleteGroup"
     />
 
-    <popup :show="showGroupPopup" :title="isEdit ? 'Edit group' : 'New group'" @on-close="showGroupPopup = false">
+    <popup :show="showGroupPopup" :title="isEdit ? 'Edit group' : 'Add group'" @on-close="showGroupPopup = false" guard>
       <div class="flex flex-col gap-5 min-w-[42rem]">
 
         <div class="flex flex-col gap-1">
-          <label class="label">Station</label>
-          <select class="select w-full" v-model="popupStationId" @change="onPopupStationChange" :disabled="isEdit">
+          <label for="samplingpointgroups-samplingpointgroups-station" class="label">Station</label>
+          <select id="samplingpointgroups-samplingpointgroups-station" class="select w-full" v-model="popupStationId" @change="onPopupStationChange" :disabled="isEdit">
             <option value="">Select station</option>
             <option v-for="st in cmp_popup_stations" :key="st.id" :value="st.id">{{ st.name }}</option>
           </select>
@@ -159,10 +162,10 @@ const onPopupStationChange = () => {
 
         <div class="flex flex-col gap-1">
           <div class="flex items-center justify-between">
-            <label class="label">Members</label>
+            <span class="label">Members</span>
             <span v-if="selectedSpIds.length" class="text-sm text-nord10 font-medium">{{ selectedSpIds.length }} selected</span>
           </div>
-          <div class="border border-nord4 rounded-lg overflow-y-auto h-56" :class="!popupStationId ? 'opacity-40 pointer-events-none' : ''">
+          <div class="border border-nord4 rounded-lg overflow-y-auto h-56" role="group" aria-label="Members" :class="!popupStationId ? 'bg-nord6' : ''">
             <template v-if="cmp_popup_available_sps.length">
               <label
                 v-for="sp in cmp_popup_available_sps"
@@ -183,7 +186,7 @@ const onPopupStationChange = () => {
         </div>
 
         <div class="flex justify-end gap-2 pt-1 border-t border-nord5">
-          <button class="button" @click="onSaveGroup">Save</button>
+          <button class="button button-primary" @click="onSaveGroup">Save</button>
           <button class="button" @click="showGroupPopup = false">Cancel</button>
         </div>
       </div>
@@ -201,6 +204,7 @@ const onPopupStationChange = () => {
       :columns="groupColumns"
       :data="groups"
       :search-word="q"
+      :quick-filter="q"
       :filter="false"
       :get-row-id="getGroupRowId"
       @context-menu-action="onGroupContextMenuAction"

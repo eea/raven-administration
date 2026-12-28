@@ -4,7 +4,6 @@ import Popup from "../Popup.vue";
 import Confirm from "../Confirm.vue";
 import Service from "./service";
 import Eventy from "../../helpers/eventy";
-import { escapeHtml } from "../../helpers/utils";
 import IconEdit from "~icons/mdi/pencil-outline";
 import IconDelete from "~icons/mdi/delete-outline";
 import IconCheck from "~icons/mdi/check";
@@ -77,20 +76,20 @@ const onDelete = async () => {
 
       <div v-for="f in favorites" :key="f.id" class="border-b border-nord6 last:border-b-0">
         <div class="flex items-center gap-2 py-2">
-          <component :is="expandedId === f.id ? IconChevronDown : IconChevronRight" class="text-nord3 cursor-pointer shrink-0" @click="expandedId = expandedId === f.id ? null : f.id" />
+          <button type="button" class="shrink-0" :aria-expanded="expandedId === f.id" :aria-label="`Series in ${f.name}`" @click="expandedId = expandedId === f.id ? null : f.id"><component :is="expandedId === f.id ? IconChevronDown : IconChevronRight" class="text-nord3" /></button>
 
           <template v-if="editingId === f.id">
-            <input v-model="editName" class="input flex-1 py-0.5!" @keyup.enter="saveEdit(f)" @keyup.esc="editingId = null" />
-            <icon-check class="text-nord14 cursor-pointer shrink-0" title="Save name" @click="saveEdit(f)" />
-            <icon-cancel class="text-nord3 cursor-pointer shrink-0" title="Cancel" @click="editingId = null" />
+            <input v-model="editName" aria-label="Name" class="input flex-1 py-0.5!" @keyup.enter="saveEdit(f)" @keydown.esc.prevent="editingId = null" />
+            <button type="button" class="shrink-0" title="Save name" aria-label="Save name" @click="saveEdit(f)"><icon-check class="text-nord14" /></button>
+            <button type="button" class="shrink-0" title="Cancel" aria-label="Cancel" @click="editingId = null"><icon-cancel class="text-nord3" /></button>
           </template>
 
           <template v-else>
             <span class="flex-1 truncate text-sm font-medium">{{ f.name }}</span>
             <span class="text-xs text-nord3 shrink-0">{{ (f.config?.seriesIds || []).length }} series</span>
             <span class="text-xs text-nord3 shrink-0">{{ f.created }}</span>
-            <icon-edit class="text-nord10 cursor-pointer shrink-0" title="Rename" @click="startEdit(f)" />
-            <icon-delete class="text-nord11 cursor-pointer shrink-0" title="Delete" @click="pendingDelete = f" />
+            <button type="button" class="shrink-0" title="Rename" :aria-label="`Rename ${f.name}`" @click="startEdit(f)"><icon-edit class="text-nord10" /></button>
+            <button type="button" class="shrink-0" title="Delete" :aria-label="`Delete ${f.name}`" @click="pendingDelete = f"><icon-delete class="text-nord11" /></button>
           </template>
         </div>
 
@@ -101,6 +100,6 @@ const onDelete = async () => {
       </div>
     </div>
 
-    <Confirm :show="!!pendingDelete" title="Delete Favorite" :text="`Are you sure you want to delete '${escapeHtml(pendingDelete?.name)}'?`" @close="pendingDelete = null" @ok="onDelete" />
+    <Confirm :show="!!pendingDelete" title="Delete favorite" :text="`Are you sure you want to delete ${pendingDelete?.name}?`" ok-text="Delete" danger @close="pendingDelete = null" @ok="onDelete" />
   </Popup>
 </template>

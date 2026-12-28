@@ -12,7 +12,14 @@ export const Request = async (payload, { raw = false } = {}) => {
     Eventy.hideProgress();
     if (response) return raw ? response : response.data;
   } catch (error) {
-    console.log("ERR", error);
+    // A download asks for a file, so its error arrives as one too: read the text in it.
+    if (error.response?.data instanceof Blob) {
+      try {
+        error.response.data = JSON.parse(await error.response.data.text());
+      } catch {
+        /* not JSON: the general message is used */
+      }
+    }
     const message = ErrorParser.asMessage(error);
     Eventy.failProgress();
     Eventy.showHideMessage(message, "error", 60000);

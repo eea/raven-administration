@@ -1,4 +1,5 @@
 <script setup>
+import useLatestRequest from "../../../composables/useLatestRequest";
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from "vue";
 import { useRouter } from "vue-router";
 import { format, sub, add } from "date-fns";
@@ -338,20 +339,23 @@ const buildChart = (data) => {
   chart.update();
 };
 
+const latest = useLatestRequest();
 const loadData = async (presetKey) => {
   const key = presetKey ?? props.plot.timePreset;
   if (!props.plot.seriesIds?.length) return;
+  const isLatest = latest.next();
   loading.value = true;
   hasData.value = null;
   try {
     const { from_dt, to_dt, meantype } = getDateRange(key);
     const data = await Service.get({ sampling_point_ids: props.plot.seriesIds, from_dt, to_dt, meantype, coverage: 75 });
+    if (!isLatest()) return;
     hasData.value = data.length > 0;
     if (data.length) buildChart(data);
   } catch {
-    Eventy.showHideMessage("Failed to load chart data.", "error", 4000);
+    // Request already shows the server message.
   } finally {
-    loading.value = false;
+    if (isLatest()) loading.value = false;
   }
 };
 
@@ -615,8 +619,7 @@ onBeforeUnmount(() => {
       </template>
       <template v-else>Logs today's daily check with this comment.</template>
     </div>
-    <textarea
-      ref="commentRef"
+    <textarea ref="commentRef" aria-label="Comment"
       v-model="commentDialog.comment"
       rows="4"
       class="input w-full text-sm resize-none"

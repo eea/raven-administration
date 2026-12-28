@@ -1,12 +1,19 @@
 <script setup>
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { VueDatePicker } from "@vuepic/vue-datepicker";
 import "@vuepic/vue-datepicker/dist/main.css";
 
 const props = defineProps({
-  modelValue: null
+  modelValue: null,
+  // Of the text field, for a <label for>.
+  id: { type: String, default: undefined },
+  ariaLabel: { type: String, default: undefined }
 });
 const emit = defineEmits(["update:modelValue"]);
+
+// The picker has no native change event; Popup needs one to know that a form was edited.
+const root = ref(null);
+const notifyForm = () => root.value?.dispatchEvent(new Event("change", { bubbles: true }));
 
 // Normalize timestamp to ensure it has seconds and handle various input types
 const normalizedValue = computed(() => {
@@ -36,6 +43,7 @@ const normalizedValue = computed(() => {
 
 // Round time to the hour when changed
 const handleUpdate = (val) => {
+  notifyForm();
   if (!val) {
     emit("update:modelValue", val);
     return;
@@ -54,7 +62,10 @@ export default {
 </script>
 
 <template>
-  <VueDatePicker :model-value="normalizedValue" @update:model-value="handleUpdate" v-bind="$attrs" model-type="yyyy-MM-dd HH:mm:ss" :time-config="{ enableMinutes: false, is24: true, timePickerInline: true }" :formats="{ input: 'yyyy-MM-dd, HH', preview: 'yyyy-MM-dd, HH' }" teleport="body" />
+  <!-- display: contents: no box of its own, the picker is laid out as before. -->
+  <div ref="root" class="contents">
+    <VueDatePicker :input-attrs="{ id }" :model-value="normalizedValue" @update:model-value="handleUpdate" v-bind="$attrs" model-type="yyyy-MM-dd HH:mm:ss" :time-config="{ enableMinutes: false, is24: true, timePickerInline: true }" :formats="{ input: 'yyyy-MM-dd, HH', preview: 'yyyy-MM-dd, HH' }" :aria-labels="ariaLabel ? { input: ariaLabel } : undefined" teleport="body" />
+  </div>
 </template>
 
 <style>

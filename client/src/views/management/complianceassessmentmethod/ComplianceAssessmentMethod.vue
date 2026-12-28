@@ -81,7 +81,6 @@ const recalculate = async () => {
     if (!years.value.includes(year.value)) years.value = [...years.value, year.value];
     dataVersion.value++;
   } catch {
-    Eventy.hideMessage();
     // Request already surfaced the server message.
   } finally {
     running.value = false;
@@ -104,7 +103,7 @@ const back = () => router.push({ name: "Assessment", query: { year: year.value, 
     @changed="emit('changed')"
   >
     <template v-if="!embedded" #toolbar>
-      <select v-if="yearChoices.length" v-model="year" class="select ml-3 self-center text-sm"
+      <select v-if="yearChoices.length" v-model="year" aria-label="Year" class="select ml-3 self-center text-sm"
               @change="recalc = null">
         <option v-for="y in yearChoices" :key="y" :value="y">{{ y }}{{ years.includes(y) ? "" : " (not calculated)" }}</option>
       </select>

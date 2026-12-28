@@ -52,6 +52,13 @@ const endDateRenderer = (params) => {
   return html && tz ? `${html} <span style="color:var(--color-nord3)">${escapeHtml(tz)}</span>` : html;
 };
 
+// status 1: nothing in the last 3 hours; 2: nothing in the last 6 months.
+const LATE = { 1: "late", 2: "stopped" };
+const latestDateRenderer = (params) => {
+  const late = LATE[params.data?.status];
+  return `${endDateRenderer(params)}${late ? ` <span class="font-semibold">(${late})</span>` : ""}`;
+};
+
 const createColumns = () => {
   columns.value = [
     { field: "station", headerName: "Station", flex: 1 },
@@ -61,12 +68,13 @@ const createColumns = () => {
     {
       field: "to_time",
       headerName: "Latest endDate",
-      headerTooltip: "End of the newest observation period, in the station network's time zone",
-      flex: 1,
-      cellRenderer: endDateRenderer,
+      headerTooltip: "End of the newest observation period, in the station network's time zone. Late: older than 3 hours. Stopped: older than 6 months.",
+      flex: 1.2,
+      minWidth: 270,
+      cellRenderer: latestDateRenderer,
       cellStyle: (params) => {
-        if (params.data.status == 1) return { color: "#d08770" };
-        if (params.data.status == 2) return { color: "#bf616a" };
+        if (params.data.status == 1) return { color: "#b45309" };
+        if (params.data.status == 2) return { color: "#be123c" };
         return null;
       }
     },
@@ -82,7 +90,7 @@ const createColumns = () => {
         const color = escapeHtml(aqi_type.value === "eea" ? params.data.eea_aqi_color : params.data.local_aqi_color);
         const desc = escapeHtml(aqi_type.value === "eea" ? params.data.eea_aqi_desc : params.data.local_aqi_desc);
 
-        return `<div class="w-4 h-4 rounded-full" title="${desc}" style="background-color: ${color}BB; border: 1px solid ${color};"></div>`;
+        return `<div class="w-4 h-4 rounded-full" role="img" aria-label="${desc}" title="${desc}" style="background-color: ${color}BB; border: 1px solid ${color};"></div>`;
       }
     },
     { field: "value", headerName: "Value", flex: 1 },
@@ -172,10 +180,10 @@ const onGoto = (name) => {
       </CircleHover>
       <div class="self-center flex items-center gap-2 ml-6">
         <FavoritesPicker title="Filter by favorite" @select="activeFavorite = $event" />
-        <div v-if="activeFavorite" class="flex items-center gap-1 px-2 py-0.5 rounded-full bg-nord6 border border-nord4 text-xs font-normal text-nord2 cursor-pointer hover:border-nord11 select-none" title="Clear favorite filter" @click="activeFavorite = null">
+        <button type="button" v-if="activeFavorite" class="flex items-center gap-1 px-2 py-0.5 rounded-full bg-nord6 border border-nord4 text-xs font-normal text-nord2 cursor-pointer hover:border-nord11 select-none" title="Clear favorite filter" @click="activeFavorite = null">
           <span class="truncate max-w-40">{{ activeFavorite.name }}</span>
           <icon-close class="text-nord3" />
-        </div>
+        </button>
       </div>
       <div class="self-center flex gap-2 ml-10" v-if="showAqiToggle">
         <div class="flex items-center gap-1">
@@ -192,7 +200,7 @@ const onGoto = (name) => {
     <div class="flex-1 min-h-0">
       <DataTable :data="cmp_data" :columns="columns" :get-row-style="getRowStyle" :filter="true" :floating-filter="false" :show-copy-options="true" @context-menu-action="onContextMenuAction">
         <template #context-menu-items="{ handleAction, contextData }">
-          <div class="px-2 font-bold text-base text-nord3">Menu:</div>
+          <div class="px-2.5 pt-1 pb-1.5 text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-muted">Actions</div>
           <div class="pl-2 pr-4 py-1.5 flex cursor-pointer hover:bg-nord6" @click="handleAction('Historical')">
             <icon-plot class="text-nord15 self-center" />
             <div class="self-center ml-1">Plot data</div>

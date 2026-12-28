@@ -44,7 +44,7 @@ const onUpload = async () => {
     />
     <container class="flex flex-col gap-3">
       <div class="flex flex-wrap items-center gap-2">
-        <input type="file" ref="file" accept=".csv" class="input" />
+        <input type="file" aria-label="CSV file" ref="file" accept=".csv" class="input" />
         <button class="button" @click="onUpload()">Upload</button>
         <span class="text-sm text-nord3"
           >Observations CSV (E1a). The import runs in the background; its

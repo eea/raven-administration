@@ -95,16 +95,16 @@ watch(() => props.show, (v) => {
       <div class="grid grid-cols-2 gap-3 mb-3">
         <div>
           <label class="block text-xs font-semibold text-nord3 mb-1">Period from <span class="text-nord11">*</span></label>
-          <input type="datetime-local" v-model="form.period_from" class="input w-full text-sm" />
+          <input type="datetime-local" v-model="form.period_from" aria-label="Period from" class="input w-full text-sm" />
         </div>
         <div>
           <label class="block text-xs font-semibold text-nord3 mb-1">Period to <span class="text-nord11">*</span></label>
-          <input type="datetime-local" v-model="form.period_to" class="input w-full text-sm" />
+          <input type="datetime-local" v-model="form.period_to" aria-label="Period to" class="input w-full text-sm" />
         </div>
       </div>
       <div class="mb-3">
         <label class="block text-xs font-semibold text-nord3 mb-1">Comment <span class="text-nord11">*</span></label>
-        <textarea v-model="form.comment" rows="3" class="input w-full text-sm resize-none" placeholder="Enter log comment..." />
+        <textarea v-model="form.comment" aria-label="Comment" rows="3" class="input w-full text-sm resize-none" placeholder="Enter log comment..." />
       </div>
       <div class="flex justify-end pt-2 gap-4">
         <button class="button" :disabled="saving || !form.comment.trim() || !form.period_from || !form.period_to" @click="onSave">

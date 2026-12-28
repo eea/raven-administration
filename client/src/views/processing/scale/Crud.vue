@@ -1,5 +1,5 @@
 <script setup>
-import { ref, watch, computed, nextTick } from "vue";
+import { ref, watch, computed, nextTick, onBeforeUnmount } from "vue";
 import Popup from "../../../components/Popup.vue";
 import DatetimePicker from "../../../components/DatetimePicker.vue";
 import Chart from "chart.js/auto";
@@ -11,6 +11,8 @@ import Service from "./service";
 Chart.register(zoomPlugin);
 
 const props = defineProps({
+  // While the row is being saved: a second click would send it twice.
+  saving: Boolean,
   show: Boolean,
   obj: Object,
   isEdit: Boolean,
@@ -42,6 +44,7 @@ const destroyPreviewCharts = () => {
   pChart2?.destroy(); pChart2 = null;
   pChart3?.destroy(); pChart3 = null;
 };
+onBeforeUnmount(destroyPreviewCharts);
 
 watch(
   () => props.show,
@@ -317,10 +320,10 @@ const onPreview = async () => {
 </script>
 
 <template>
-  <popup :show="show" :title="isEdit ? 'Edit Scaling Point' : 'Add Scaling Point'" @on-close="$emit('close')" class="w-[90%] max-w-3xl">
+  <popup :show="show" :title="isEdit ? 'Edit Scaling Point' : 'Add Scaling Point'" @on-close="$emit('close')" guard class="w-[90%] max-w-3xl">
     <div class="mb-4">
-      <div class="font-bold">Timestamp:</div>
-      <DatetimePicker v-model="_obj.timestamp" class="w-full" />
+      <label for="scale-crud-timestamp" class="block font-bold">Timestamp:</label>
+      <DatetimePicker id="scale-crud-timestamp" v-model="_obj.timestamp" class="w-full" />
       <div v-if="isDuplicateTimestamp" class="mt-1 text-sm text-red-500">
         A scaling point already exists at this time. To change it, use Edit instead.
       </div>
@@ -330,17 +333,17 @@ const onPreview = async () => {
     <div v-if="primaryPollutant || _members.length" class="text-sm font-semibold text-nord3 mb-1">{{ primaryPollutant }}</div>
     <div class="grid grid-cols-3 gap-3 mb-4">
       <div>
-        <div class="font-bold">Zero point:</div>
-        <input type="number" class="input w-full" v-model="_obj.zero_point" placeholder="Zero point" />
+        <label for="scale-crud-zero-point" class="block font-bold">Zero point:</label>
+        <input id="scale-crud-zero-point" type="number" class="input w-full" v-model="_obj.zero_point" placeholder="Zero point" />
       </div>
       <div>
-        <div class="font-bold">Span value:</div>
-        <input type="number" class="input w-full" :class="{ 'border-red-500': showSpanError(_obj.zero_point, _obj.span_value) }" v-model="_obj.span_value" placeholder="Span value" />
+        <label for="scale-crud-span-value" class="block font-bold">Span value:</label>
+        <input id="scale-crud-span-value" type="number" class="input w-full" :class="{ 'border-red-500': showSpanError(_obj.zero_point, _obj.span_value) }" v-model="_obj.span_value" placeholder="Span value" />
         <div v-if="showSpanError(_obj.zero_point, _obj.span_value)" class="text-red-500 text-sm mt-1">Cannot equal zero point</div>
       </div>
       <div>
-        <div class="font-bold">Gas concentration:</div>
-        <input type="number" class="input w-full" v-model="_obj.gas_concentration" placeholder="Gas concentration" />
+        <label for="scale-crud-gas-concentration" class="block font-bold">Gas concentration:</label>
+        <input id="scale-crud-gas-concentration" type="number" class="input w-full" v-model="_obj.gas_concentration" placeholder="Gas concentration" />
       </div>
     </div>
 
@@ -350,24 +353,24 @@ const onPreview = async () => {
         <div class="text-sm font-semibold text-nord3 mb-1">{{ m.pollutant }}</div>
         <div class="grid grid-cols-3 gap-3">
           <div>
-            <div class="font-bold">Zero point:</div>
-            <input type="number" class="input w-full" v-model="m.zero_point" placeholder="Zero point" />
+            <label for="scale-crud-zero-point-2" class="block font-bold">Zero point:</label>
+            <input id="scale-crud-zero-point-2" type="number" class="input w-full" v-model="m.zero_point" placeholder="Zero point" />
           </div>
           <div>
-            <div class="font-bold">Span value:</div>
-            <input type="number" class="input w-full" :class="{ 'border-red-500': showSpanError(m.zero_point, m.span_value) }" v-model="m.span_value" placeholder="Span value" />
+            <label for="scale-crud-span-value-2" class="block font-bold">Span value:</label>
+            <input id="scale-crud-span-value-2" type="number" class="input w-full" :class="{ 'border-red-500': showSpanError(m.zero_point, m.span_value) }" v-model="m.span_value" placeholder="Span value" />
             <div v-if="showSpanError(m.zero_point, m.span_value)" class="text-red-500 text-sm mt-1">Cannot equal zero point</div>
           </div>
           <div>
-            <div class="font-bold">Gas concentration:</div>
-            <input type="number" class="input w-full" v-model="m.gas_concentration" placeholder="Gas concentration" />
+            <label for="scale-crud-gas-concentration-2" class="block font-bold">Gas concentration:</label>
+            <input id="scale-crud-gas-concentration-2" type="number" class="input w-full" v-model="m.gas_concentration" placeholder="Gas concentration" />
           </div>
         </div>
       </div>
     </template>
 
     <div class="flex justify-end gap-4 mt-4">
-      <button class="button" :disabled="!isFormValid" @click="onSave">Save</button>
+      <button type="button" class="button button-primary" :disabled="saving || (!isFormValid)" @click="onSave">Save</button>
       <button class="button" :disabled="!isFormValid" @click="onPreview">Preview</button>
       <button class="button" @click="$emit('close')">Cancel</button>
     </div>

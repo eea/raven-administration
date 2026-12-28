@@ -1,4 +1,5 @@
 <script setup>
+import ask from "../../../helpers/ask";
 import { YES_NO_NA, yesNoNaLabel } from "../../../helpers/yesNoNa.js";
 import { computed, ref, watch } from "vue";
 import Popup from "../../../components/Popup.vue";
@@ -61,7 +62,7 @@ const load = async () => {
     defaults.value = data.defaults ?? null;
     lookups.value = lk;
   } catch {
-    Eventy.showHideMessage("Failed to load location periods.", "error", 4000);
+    // Request already shows the server message.
   } finally {
     loading.value = false;
   }
@@ -104,7 +105,7 @@ const onSave = async () => {
 };
 
 const onDelete = async (row) => {
-  if (!confirm(`Delete the location period starting ${row.location_begin}?`)) return;
+  if (!(await ask({ title: "Delete location period", text: `Are you sure you want to delete the period starting ${row.location_begin}?`, okText: "Delete", danger: true }))) return;
   try {
     await Service.locationDelete({
       sampling_point_id: props.samplingPoint.id,
@@ -129,7 +130,7 @@ watch(() => props.show, (visible) => {
   <!-- body-class: the table below owns the scrolling, so its horizontal scrollbar
        stays at the visible bottom edge instead of below the full table. -->
   <popup :show="show" :title="`Location history — ${samplingPoint?.id ?? ''}`"
-         @on-close="emit('close')" class="max-w-5xl w-full" body-class="flex-1 min-h-0 flex flex-col">
+         @on-close="emit('close')" class="max-w-5xl w-full" :guard="!!editing" body-class="flex-1 min-h-0 flex flex-col">
 
     <p class="text-xs text-nord3 mb-3 shrink-0">
       AQR3 reports one location per period (SPL). A relocation closes the current period and
@@ -154,17 +155,17 @@ watch(() => props.show, (visible) => {
           <label class="block text-xs font-semibold text-nord3 mb-1">
             Location begin <span class="text-nord11">*</span>
           </label>
-          <input type="datetime-local" v-model="form.location_begin" class="input w-full text-sm" />
+          <input type="datetime-local" v-model="form.location_begin" aria-label="Location begin" class="input w-full text-sm" />
           <p class="text-[11px] text-nord3 mt-0.5">AQR3 SPL_03, part of the key</p>
         </div>
         <div>
-          <label class="block text-xs font-semibold text-nord3 mb-1">Location end</label>
-          <input type="datetime-local" v-model="form.location_end" class="input w-full text-sm" />
+          <label for="samplingpoints-samplingpointlocations-location-end" class="block text-xs font-semibold text-nord3 mb-1">Location end</label>
+          <input id="samplingpoints-samplingpointlocations-location-end" type="datetime-local" v-model="form.location_end" class="input w-full text-sm" />
           <p class="text-[11px] text-nord3 mt-0.5">Empty means still current</p>
         </div>
         <div>
           <label class="block text-xs font-semibold text-nord3 mb-1">Station area <HelpTip :href="HELP.station_area.helpHref">{{ HELP.station_area.help }}</HelpTip></label>
-          <select v-model="form.station_area_id" class="input w-full text-sm">
+          <select v-model="form.station_area_id" aria-label="Station area" class="input w-full text-sm">
             <option :value="null">— {{ fallback('station_area') }} —</option>
             <option v-for="o in lookups.station_areas" :key="o.value" :value="o.value">{{ o.label }}</option>
           </select>
@@ -177,21 +178,21 @@ watch(() => props.show, (visible) => {
         </div>
         <div>
           <label class="block text-xs font-semibold text-nord3 mb-1">Category <HelpTip :href="HELP.sampling_point_category.helpHref">{{ HELP.sampling_point_category.help }}</HelpTip></label>
-          <select v-model="form.sampling_point_category_id" class="input w-full text-sm">
+          <select v-model="form.sampling_point_category_id" aria-label="Sampling point category" class="input w-full text-sm">
             <option :value="null">— {{ fallback('sampling_point_category') }} —</option>
             <option v-for="o in lookups.categories" :key="o.value" :value="o.value">{{ o.label }}</option>
           </select>
         </div>
         <div>
           <label class="block text-xs font-semibold text-nord3 mb-1">Hotspot <HelpTip :href="HELP.hotspot.helpHref">{{ HELP.hotspot.help }}</HelpTip></label>
-          <select v-model="form.hotspot" class="input w-full text-sm">
+          <select v-model="form.hotspot" aria-label="Hotspot" class="input w-full text-sm">
             <option :value="null">— {{ fallback('hotspot') }} —</option>
             <option v-for="o in YES_NO_NA" :key="o.value" :value="o.value">{{ o.label }}</option>
           </select>
         </div>
         <div>
           <label class="block text-xs font-semibold text-nord3 mb-1">Supersite <HelpTip :href="HELP.supersite.helpHref">{{ HELP.supersite.help }}</HelpTip></label>
-          <select v-model="form.supersite" class="input w-full text-sm">
+          <select v-model="form.supersite" aria-label="Supersite" class="input w-full text-sm">
             <option :value="null">— {{ fallback('supersite') }} —</option>
             <option v-for="o in YES_NO_NA" :key="o.value" :value="o.value">{{ o.label }}</option>
           </select>
@@ -203,7 +204,7 @@ watch(() => props.show, (visible) => {
               { k: 'kerb_distance', l: 'Kerb distance (m)' },
               { k: 'emission_source_distance', l: 'Emission source distance (m)' }]" :key="f.k">
           <label class="block text-xs font-semibold text-nord3 mb-1">{{ f.l }} <HelpTip v-if="HELP[f.k]">{{ HELP[f.k].help }}</HelpTip></label>
-          <input type="number" step="any" v-model.number="form[f.k]" class="input w-full text-sm"
+          <input type="number" step="any" v-model.number="form[f.k]" :aria-label="f.l" class="input w-full text-sm"
                  :placeholder="fallback(f.k)" />
         </div>
       </div>

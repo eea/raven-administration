@@ -20,7 +20,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 
 <template>
   <div v-if="properties.length" class="relative">
-    <button class="tb-btn" title="Columns" :aria-expanded="open" @click="open = !open">
+    <button class="tb-btn" title="Columns" aria-label="Columns" :aria-expanded="open" @click="open = !open">
       <IconColumns class="text-[1.05rem] text-nord3" />
     </button>
     <div v-if="open" class="fixed inset-0 z-40" @click="open = false" />

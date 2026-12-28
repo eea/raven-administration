@@ -2,8 +2,7 @@
 import { computed, ref, watch } from "vue";
 import { format } from "date-fns";
 import Popup from "../Popup.vue";
-import DatetimePicker from "../DatetimePicker.vue";
-import FieldLabel from "./FieldLabel.vue";
+import CrudField from "./CrudField.vue";
 
 const props = defineProps({
   show: Boolean,
@@ -12,7 +11,9 @@ const props = defineProps({
   selectedValue: {
     type: Object,
     default: null
-  }
+  },
+  // While the row is being saved: a second click would send it twice.
+  saving: Boolean
 });
 
 const emit = defineEmits(["close", "save"]);
@@ -79,7 +80,7 @@ const handleClose = () => {
 
 const title = computed(() => {
   const entityName = props.options?.entityName || "Item";
-  return props.isEdit ? `Edit ${entityName}` : `Create ${entityName}`;
+  return props.isEdit ? `Edit ${entityName}` : `Add ${entityName}`;
 });
 
 // A checkbox is never missing (unchecked is a value); 0 is a valid number.
@@ -99,88 +100,20 @@ const missingText = computed(() => "Fill in the required fields: " + missingRequ
 </script>
 
 <template>
-  <popup :show="show" :title="title" @on-close="handleClose" class="max-w-6xl w-full">
+  <popup :show="show" :title="title" @on-close="handleClose" guard class="max-w-6xl w-full">
     <!-- Content Section with Scrollbar -->
     <div class="overflow-y-auto pr-2 max-h-[60vh]">
       <div class="flex gap-6" :class="options.showRequiredAndoptionalSideBySideInCrud ? 'flex-row' : 'flex-col'">
         <div class="flex-1">
           <div class="mb-4 font-bold text-lg border-b border-nord4">Required</div>
 
-          <div class="mb-2" v-for="p in cmp_required_properties">
-            <div v-if="!p.enableInEdit && p.type != 'gridOnly' && isEdit">
-              <FieldLabel class="font-bold" :label="p.label" :help="p.help" :help-href="p.helpHref" />
-              <input class="input w-full" v-model="obj[p.prop]" :disabled="true" />
-            </div>
-
-            <div v-else :class="{ 'crud-missing': showMissing && isMissing(p) }">
-              <div v-if="p.type == 'text' || p.type == 'number'">
-                <FieldLabel class="font-bold" :label="p.label" :help="p.help" :help-href="p.helpHref" />
-                <input :type="p.type" class="input w-full" v-model="obj[p.prop]" :placeholder="p.placeholder" />
-              </div>
-              <div v-else-if="p.type == 'checkbox'" class="mb-2 flex cursor-pointer hover:bg-gray-50 p-1">
-                <FieldLabel class="font-bold self-center flex-1" @click="obj[p.prop] = !obj[p.prop]"
-                            :label="p.label" :help="p.help" :help-href="p.helpHref" />
-                <input type="checkbox" v-model="obj[p.prop]" class="self-center" />
-              </div>
-              <div v-else-if="p.type == 'lookup'">
-                <FieldLabel class="font-bold" :label="p.label" :help="p.help" :help-href="p.helpHref" />
-                <select v-model="obj[p.prop_id]" class="select w-full">
-                  <!-- ?? []: a plugin-contributed lookup can resolve to nothing when the
-                       plugin owning the data is absent or refused by permission. -->
-                  <option v-for="p in options.lookups?.[p.lookup] ?? []" :key="p.value" :value="p.value">{{ p.label }}</option>
-                </select>
-              </div>
-              <div v-else-if="p.type == 'eeaDatetime'">
-                <FieldLabel class="font-bold" :label="p.label" :help="p.help" :help-href="p.helpHref" />
-                <DatetimePicker v-model="obj[p.prop]" />
-              </div>
-              <div v-else-if="p.type == 'textarea'">
-                <FieldLabel class="font-bold" :label="p.label" :help="p.help" :help-href="p.helpHref" />
-                <textarea class="input w-full" v-model="obj[p.prop]" :placeholder="p.placeholder" rows="3"></textarea>
-              </div>
-            </div>
-          </div>
+          <CrudField v-for="p in cmp_required_properties" :key="p.prop" v-model="obj" class="mb-2" :class="{ 'crud-missing': showMissing && isMissing(p) && (p.enableInEdit || !isEdit) }" :property="p" :lookups="options.lookups" :is-edit="isEdit" required />
         </div>
 
         <div class="flex-1">
           <div class="mb-4 font-bold text-lg border-b border-nord4" v-if="cmp_optional_properties.length > 0">Optional</div>
 
-          <div class="mb-2" v-for="p in cmp_optional_properties">
-            <div v-if="!p.enableInEdit && p.type != 'gridOnly' && isEdit">
-              <FieldLabel class="font-bold" :label="p.label" :help="p.help" :help-href="p.helpHref" />
-              <input class="input w-full" v-model="obj[p.prop]" :disabled="true" />
-            </div>
-
-            <div v-else>
-              <div v-if="p.type == 'text' || p.type == 'number'">
-                <FieldLabel class="font-bold" :label="p.label" :help="p.help" :help-href="p.helpHref" />
-                <input :type="p.type" class="input w-full" v-model="obj[p.prop]" :placeholder="p.placeholder" />
-              </div>
-              <div v-else-if="p.type == 'checkbox'" class="mb-2 flex cursor-pointer hover:bg-gray-50 p-1">
-                <FieldLabel class="font-bold self-center flex-1" @click="obj[p.prop] = !obj[p.prop]"
-                            :label="p.label" :help="p.help" :help-href="p.helpHref" />
-                <input type="checkbox" v-model="obj[p.prop]" class="self-center" />
-              </div>
-              <div v-else-if="p.type == 'lookup'">
-                <FieldLabel class="font-bold" :label="p.label" :help="p.help" :help-href="p.helpHref" />
-                <select v-model="obj[p.prop_id]" class="select w-full">
-                  <!-- An optional lookup can be cleared again once set. -->
-                  <option :value="null">(none)</option>
-                  <!-- ?? []: a plugin-contributed lookup can resolve to nothing when the
-                       plugin owning the data is absent or refused by permission. -->
-                  <option v-for="p in options.lookups?.[p.lookup] ?? []" :key="p.value" :value="p.value">{{ p.label }}</option>
-                </select>
-              </div>
-              <div v-else-if="p.type == 'eeaDatetime'">
-                <FieldLabel class="font-bold" :label="p.label" :help="p.help" :help-href="p.helpHref" />
-                <DatetimePicker v-model="obj[p.prop]" />
-              </div>
-              <div v-else-if="p.type == 'textarea'">
-                <FieldLabel class="font-bold" :label="p.label" :help="p.help" :help-href="p.helpHref" />
-                <textarea class="input w-full" v-model="obj[p.prop]" :placeholder="p.placeholder" rows="3"></textarea>
-              </div>
-            </div>
-          </div>
+          <CrudField v-for="p in cmp_optional_properties" :key="p.prop" v-model="obj" class="mb-2" :property="p" :lookups="options.lookups" :is-edit="isEdit" />
         </div>
       </div>
     </div>
@@ -192,9 +125,9 @@ const missingText = computed(() => "Fill in the required fields: " + missingRequ
       <!-- A disabled button gets no mouse events, so the hover text and the click that
            outlines the empty fields sit on a wrapper. -->
       <span :title="isFormValid ? '' : missingText" @click="triedSave = !isFormValid || triedSave">
-        <button class="button" @click="handleSave" :disabled="!isFormValid">Save</button>
+        <button type="button" class="button button-primary" @click="handleSave" :disabled="!isFormValid || saving">{{ saving ? "Saving…" : "Save" }}</button>
       </span>
-      <button class="button" @click="handleClose">Cancel</button>
+      <button type="button" class="button" @click="handleClose">Cancel</button>
     </div>
   </popup>
 </template>

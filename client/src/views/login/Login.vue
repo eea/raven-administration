@@ -187,6 +187,6 @@ const reset = () => {
   @apply text-sm font-medium text-nord1;
 }
 .field-icon {
-  @apply absolute left-3 top-1/2 -translate-y-1/2 text-[#9aa6ba] pointer-events-none;
+  @apply absolute left-3 top-1/2 -translate-y-1/2 text-[#667389] pointer-events-none;
 }
 </style>

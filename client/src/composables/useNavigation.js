@@ -204,7 +204,7 @@ const getmodules = () => {
         { name: "Convert", comp: "Convert", show: jwt.processing },
         { name: "Calculate", comp: "Calculate", show: jwt.processing },
         { name: "Scale", comp: "Scale", show: jwt.processing },
-        { name: "Groups", comp: "SamplingPointGroups", show: jwt.processing }
+        { name: "Sampling point groups", comp: "SamplingPointGroups", show: jwt.processing }
       ]
     },
     {

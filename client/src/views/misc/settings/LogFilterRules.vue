@@ -177,12 +177,12 @@ watch(showEditor, (open) => { if (!open) draft.value = null; });
           </td>
           <td>
             <span class="px-1.5 py-0.5 rounded text-xs font-medium"
-                  :class="rule.action === 'keep' ? 'bg-nord14/20 text-nord14' : 'bg-nord11/20 text-nord11'">
+                  :class="rule.action === 'keep' ? 'bg-nord14/20 text-nord14' : 'bg-nord11/10 text-nord11'">
               {{ rule.action === "keep" ? "show only" : "hide" }}
             </span>
           </td>
           <td>
-            <input type="checkbox" :checked="rule.enabled_by_default !== false"
+            <input type="checkbox" :checked="rule.enabled_by_default !== false" aria-label="On by default"
                    @change="toggleDefault(rule)" />
           </td>
           <td class="text-right whitespace-nowrap">
@@ -193,32 +193,32 @@ watch(showEditor, (open) => { if (!open) draft.value = null; });
       </tbody>
     </table>
 
-    <popup :show="showEditor" title="Filter rule" @on-close="showEditor = false" class="max-w-2xl w-full">
+    <popup :show="showEditor" title="Filter rule" @on-close="showEditor = false" guard class="max-w-2xl w-full">
       <div v-if="draft" class="flex flex-col gap-3">
         <div>
-          <label class="font-bold">Name</label>
-          <input class="input w-full" v-model="draft.label" placeholder="e.g. ADACS imports" />
+          <label for="settings-logfilterrules-name" class="font-bold">Name</label>
+          <input id="settings-logfilterrules-name" class="input w-full" v-model="draft.label" placeholder="e.g. ADACS imports" />
         </div>
 
         <div class="flex gap-3">
           <div class="flex-1">
-            <label class="font-bold">Action</label>
-            <select class="select w-full" v-model="draft.action">
+            <label for="settings-logfilterrules-action" class="font-bold">Action</label>
+            <select id="settings-logfilterrules-action" class="select w-full" v-model="draft.action">
               <option value="hide">Hide matching entries</option>
               <option value="keep">Show only matching entries</option>
             </select>
           </div>
           <div class="flex-1">
-            <label class="font-bold">Match</label>
-            <select class="select w-full" v-model="draft.match">
+            <label for="settings-logfilterrules-match" class="font-bold">Match</label>
+            <select id="settings-logfilterrules-match" class="select w-full" v-model="draft.match">
               <option value="all">All conditions</option>
               <option value="any">Any condition</option>
             </select>
           </div>
           <div class="flex-1">
-            <label class="font-bold">On by default</label>
+            <label for="settings-rule-default" class="font-bold">On by default</label>
             <div class="pt-2">
-              <input type="checkbox" v-model="draft.enabled_by_default" />
+              <input id="settings-rule-default" type="checkbox" v-model="draft.enabled_by_default" />
             </div>
           </div>
         </div>
@@ -229,33 +229,33 @@ watch(showEditor, (open) => { if (!open) draft.value = null; });
             <button class="button" @click="addCondition">Add condition</button>
           </div>
           <div v-for="(c, i) in draft.conditions" :key="i" class="flex gap-2 items-center mt-2">
-            <select class="select flex-1" v-model="c.field" @change="onFieldChange(c)">
+            <select class="select flex-1" v-model="c.field" aria-label="Field" @change="onFieldChange(c)">
               <option v-for="f in allFields" :key="f.key" :value="f.key">{{ f.label }}</option>
             </select>
-            <select class="select w-40" v-model="c.op">
+            <select class="select w-40" v-model="c.op" aria-label="Comparison">
               <option v-for="op in opsFor(c.field)" :key="op" :value="op">{{ OP_LABELS[op] ?? op }}</option>
             </select>
 
             <template v-if="needsValue(c.op)">
-              <input v-if="c.op === 'between'" class="input w-24" v-model="c.from" placeholder="from" />
-              <input v-if="c.op === 'between'" class="input w-24" v-model="c.to" placeholder="to" />
+              <input v-if="c.op === 'between'" class="input w-24" v-model="c.from" aria-label="From" placeholder="from" />
+              <input v-if="c.op === 'between'" class="input w-24" v-model="c.to" aria-label="To" placeholder="to" />
               <input
                 v-else-if="c.op === 'in' || c.op === 'not_in'"
                 class="input flex-1"
-                :value="listValue(c)"
+                :value="listValue(c)" aria-label="Values, comma separated"
                 placeholder="comma separated"
                 @input="setListValue(c, $event.target.value)"
               />
               <select
                 v-else-if="fieldByKey(c.field)?.options"
                 class="select flex-1"
-                v-model="c.value"
+                v-model="c.value" aria-label="Value"
               >
                 <option v-for="o in fieldByKey(c.field).options" :key="o.value" :value="o.value">
                   {{ o.label }}
                 </option>
               </select>
-              <input v-else class="input flex-1" v-model="c.value" placeholder="value" />
+              <input v-else class="input flex-1" v-model="c.value" aria-label="Value" placeholder="value" />
             </template>
             <span v-else class="flex-1"></span>
 

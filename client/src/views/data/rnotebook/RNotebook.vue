@@ -1,4 +1,8 @@
 <script setup>
+import ask from '../../../helpers/ask';
+import CommonLayout from '../../../components/CommonLayout.vue';
+import ToolBar from '../../../components/ToolBar.vue';
+import useUnsavedGuard, { askDiscard } from '../../../composables/useUnsavedGuard';
 import { ref, onMounted, watch } from 'vue';
 import Service from './service';
 
@@ -96,7 +100,6 @@ const runSnippet = async (section, doReset = true) => {
 
   try {
     const res = await Service.runCode(section.code);
-    console.log(res);
     const normalized = normalizeServiceResult(res || {});
     section.output = normalized.output;
     section.plot = normalized.plot;
@@ -145,29 +148,41 @@ const parseSections = (content) => {
 const saveNotebookFile = async () => {
   if (!filename.value) return;
   saving.value = true;
-  const content = joinSections();
-  const targetName = filename.value.endsWith('.R') ? filename.value : `${filename.value}.R`;
-  if (selectedFile.value && selectedFile.value === targetName) {
-    await Service.updateRFile(targetName, content);
-  } else {
-    await Service.saveRFile(targetName, content);
-    selectedFile.value = targetName;
+  try {
+    const content = joinSections();
+    const targetName = filename.value.endsWith('.R') ? filename.value : `${filename.value}.R`;
+    if (selectedFile.value && selectedFile.value === targetName) {
+      await Service.updateRFile(targetName, content);
+    } else {
+      await Service.saveRFile(targetName, content);
+      selectedFile.value = targetName;
+    }
+    await loadFiles();
+    unsaved.value = false;
+    statusText.value = 'Saved work';
+  } finally {
+    saving.value = false;
   }
-  await loadFiles();
-  saving.value = false;
-  unsaved.value = false;
-  statusText.value = 'Saved work';
 };
 
 const updateFile = async () => {
   if (!selectedFile.value) return;
   saving.value = true;
-  const content = joinSections();
-  await Service.updateRFile(selectedFile.value, content);
-  await loadFiles();
-  saving.value = false;
-  unsaved.value = false;
-  statusText.value = 'Saved work';
+  try {
+    await Service.updateRFile(selectedFile.value, joinSections());
+    await loadFiles();
+    unsaved.value = false;
+    statusText.value = 'Saved work';
+  } finally {
+    saving.value = false;
+  }
+};
+
+useUnsavedGuard(() => unsaved.value);
+
+const onClear = async () => {
+  if (unsaved.value && !(await askDiscard())) return;
+  newFile();
 };
 
 const newFile = () => {
@@ -180,7 +195,7 @@ const newFile = () => {
 };
 
 const deleteFile = async (name) => {
-  if (!window.confirm(`Are you sure you want to delete "${name}"?`)) return;
+  if (!(await ask({ title: 'Delete file', text: `Are you sure you want to delete ${name}?`, okText: 'Delete', danger: true }))) return;
   await Service.deleteRFile(name);
   await loadFiles();
   if (selectedFile.value === name) newFile();
@@ -213,6 +228,7 @@ const importFile = async (name) => {
 
 // Load a single file and parse into sections
 const loadFile = async (name) => {
+  if (unsaved.value && !(await askDiscard())) return;
   const res = await Service.getRFile(name);
   const content = res.content || '';
   const parsed = parseSections(content);
@@ -247,15 +263,11 @@ onMounted(loadFiles);
 </script>
 
 <template>
-  <div class="p-4 bg-gray-100 min-h-screen">
-    <div class="flex justify-between mb-4">
-      <h2 class="text-xl font-bold">R Notebook</h2>
-    </div>
+  <CommonLayout>
+    <ToolBar title="R Notebook" :show-add="false" :show-download="false" :show-filter="false" />
 
-    <div class="mb-5 bg-white p-4 rounded shadow">
-      <div class="mb-5">
-        <label class="font-bold">Workspace</label>
-      </div>
+    <div class="mb-5 card p-4">
+      <h2 class="mb-3 font-bold">Workspace</h2>
         <div class="mb-3 text-sm text-gray-600">
           <em>
             A persistent R object named <strong>ravendb_conn</strong> is created automatically and provides a connection to your Raven database. Use it in R snippets (for example: <code>dbReadTable(ravendb_conn, "observations")</code>).
@@ -265,12 +277,12 @@ onMounted(loadFiles);
         <span :class="unsaved ? 'text-yellow-600 font-bold' : 'text-gray-600'">{{ statusText }}</span>
       </div>
       <div>
-        <input v-model="filename" placeholder="Filename" class="border p-1 rounded w-full" />
+        <input v-model="filename" aria-label="Filename" placeholder="Filename" class="input w-full" />
       </div> 
       <div class="mt-5 space-x-4">
-        <button @click="saveNotebookFile" :disabled="saving || !filename" class="bg-green-500 text-white px-2 py-1 rounded">Save</button>
-        <button v-if="selectedFile" @click="updateFile" class="bg-yellow-500 text-white px-2 py-1 rounded">Update</button>
-        <button @click="newFile" class="bg-gray-200 hover:bg-gray-300 text-gray-700 px-2 py-1 rounded">Clear</button>
+        <button @click="saveNotebookFile" :disabled="saving || !filename" class="button button-primary">Save</button>
+        <button v-if="selectedFile" @click="updateFile" :disabled="saving" class="button">Update</button>
+        <button @click="onClear" class="button">Clear</button>
       </div>
   
     </div>
@@ -278,23 +290,23 @@ onMounted(loadFiles);
       <div class="flex-1">
         <!-- Controls for the code area -->
         <div class="mb-4 flex items-center space-x-2">
-          <button @click="runAll" class="btn btn-primary">Run All</button>
-          <button @click="addSection" class="btn btn-secondary">Add Section</button>
+          <button @click="runAll" class="button button-primary">Run all</button>
+          <button @click="addSection" class="button">Add section</button>
         </div>
-        <div v-for="section in sections" :key="section.id" class="mb-4 p-2 bg-white rounded shadow">
-      <div class="flex justify-between items-center cursor-pointer">
-        <div class="flex-1" @click="toggleExpand(section)">
+        <div v-for="section in sections" :key="section.id" class="mb-4 p-3 card">
+      <div class="flex justify-between items-center">
+        <button type="button" class="flex-1 min-w-0 text-left" :aria-expanded="section.expanded" @click="toggleExpand(section)">
           <small>Section {{ section.id + 1 }}</small>
           <div v-if="!section.expanded" class="text-gray-600 whitespace-pre">{{ section.code ? section.code.split('\n')[0] : 'Click to edit...' }}</div>
-        </div>
-        <button @click.stop="runSnippet(section)" :disabled="section.running" class="btn btn-sm btn-success ml-2">▶️</button>
+        </button>
+        <button @click.stop="runSnippet(section)" :disabled="section.running" class="button ml-2" title="Run this section" :aria-label="`Run section ${section.id + 1}`">▶</button>
         <span class="ml-2">
           <span
             :class="['status-dot', section.status === 'idle' ? 'status-idle' : section.status === 'running' ? 'status-running' : 'status-done']"
             :title="section.status === 'idle' ? 'Idle' : section.status === 'running' ? 'Running' : 'Finished'"
           ></span>
         </span>
-        <button @click.stop="toggleExpand(section)" class="ml-2 text-gray-500 hover:text-gray-700" title="Collapse/Expand">
+        <button @click.stop="toggleExpand(section)" class="ml-2 text-gray-500 hover:text-gray-700" title="Collapse/Expand" aria-label="Collapse or expand">
           <span v-if="section.expanded">&#x25B2;</span>
           <span v-else>&#x25BC;</span>
         </button>
@@ -324,9 +336,9 @@ onMounted(loadFiles);
       </div>
         </div>
       </div>
-      <aside class="w-1/3 p-2 bg-white rounded shadow">
+      <aside class="w-1/3 p-3 card self-start">
         <div class="flex items-start justify-between">
-          <label class="font-bold">Saved Files:</label>
+          <h2 class="font-bold">Saved files</h2>
         </div>
         <div class="mt-2 overflow-auto max-h-80">
           <!-- Header row for the grid (12-column layout so filename gets more space) -->
@@ -341,7 +353,7 @@ onMounted(loadFiles);
             <li v-for="file in files" :key="file" class="grid grid-cols-12 gap-2 items-center">
               <!-- File name (click to load) -->
               <div class="col-span-6 truncate">
-                <button @click="loadFile(file)" class="text-left w-full text-blue-600 hover:underline truncate" :title="file">{{ file }}</button>
+                <button @click="loadFile(file)" class="text-left w-full text-nord10 hover:underline truncate" :title="file">{{ file }}</button>
               </div>
 
               <!-- Status -->
@@ -354,7 +366,7 @@ onMounted(loadFiles);
                 <button
                   @click.prevent="importFile(file)"
                   :disabled="importedFiles.includes(file)"
-                  class="text-sm px-2 py-1 bg-gray-100 rounded disabled:opacity-50"
+                  class="button text-sm"
                 >
                   Import
                 </button>
@@ -362,20 +374,17 @@ onMounted(loadFiles);
 
               <!-- Delete button -->
               <div class="col-span-2 text-center">
-                <button @click.prevent="deleteFile(file)" class="text-sm text-red-600 hover:underline">Delete</button>
+                <button @click.prevent="deleteFile(file)" class="text-sm text-nord11 hover:underline" :aria-label="`Delete ${file}`">Delete</button>
               </div>
             </li>
           </ul>
         </div>
       </aside>
     </div>
-  </div>
+  </CommonLayout>
 </template>
 
 <style scoped>
-.bg-gray-100 {
-  background-color: #f5f5f5;
-}
 textarea {
   resize: vertical;
 }

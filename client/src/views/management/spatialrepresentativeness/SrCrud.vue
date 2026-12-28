@@ -7,6 +7,8 @@ import "leaflet/dist/leaflet.css";
 import Service from "./service";
 
 const props = defineProps({
+  // While the row is being saved: a second click would send it twice.
+  saving: Boolean,
   show:            { type: Boolean },
   isEdit:          { type: Boolean },
   options:         { type: Object },
@@ -235,7 +237,7 @@ const pointToLayer = (_, latlng) => {
 </script>
 
 <template>
-  <Popup :show="show" :title="title" @on-close="$emit('close')" class="max-w-[52rem] w-[52rem]">
+  <Popup :show="show" :title="title" @on-close="$emit('close')" guard class="max-w-[52rem] w-[52rem]">
     <div class="overflow-y-auto pr-2 max-h-[75vh] flex flex-col gap-4">
 
       <!-- Metadata fields -->
@@ -244,14 +246,14 @@ const pointToLayer = (_, latlng) => {
         <div v-for="p in requiredProps" :key="p.prop" class="mb-2">
           <div class="font-bold">{{ p.label }}</div>
           <div v-if="p.prop === 'srs_id'" class="flex gap-2">
-            <input type="text" class="input w-full" v-model="obj[p.prop]"
+            <input type="text" class="input w-full" v-model="obj[p.prop]" :aria-label="p.label"
               :placeholder="p.placeholder" @input="onFieldInput(p)" />
             <button type="button" class="button whitespace-nowrap" @click="gen.open = !gen.open">Generate…</button>
           </div>
           <input v-else-if="p.type === 'text'" type="text" class="input w-full"
-            v-model="obj[p.prop]" :disabled="isEdit && !p.enableInEdit"
+            v-model="obj[p.prop]" :aria-label="p.label" :disabled="isEdit && !p.enableInEdit"
             :placeholder="p.placeholder" @input="onFieldInput(p)" />
-          <select v-else-if="p.type === 'lookup'" class="select w-full" v-model="obj[p.prop_id]">
+          <select v-else-if="p.type === 'lookup'" class="select w-full" v-model="obj[p.prop_id]" :aria-label="p.label">
             <option v-for="opt in options.lookups[p.lookup]" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
           </select>
           <div v-if="p.help" class="text-xs text-nord3 mt-0.5">{{ p.help }}</div>
@@ -262,35 +264,35 @@ const pointToLayer = (_, latlng) => {
             </label>
             <template v-if="gen.kind === 'samplingpoint'">
               <div class="col-span-2">
-                <div class="font-bold">Sampling point</div>
-                <select class="select w-full" v-model="gen.sampling_point_id">
+                <label for="spatialrepresentativeness-srcrud-sampling-point" class="block font-bold">Sampling point</label>
+                <select id="spatialrepresentativeness-srcrud-sampling-point" class="select w-full" v-model="gen.sampling_point_id">
                   <option v-for="o in options.lookups.samplingpoints" :key="o.value" :value="o.value">{{ o.label }}</option>
                 </select>
               </div>
             </template>
             <template v-else>
               <div>
-                <div class="font-bold">Zone</div>
-                <select class="select w-full" v-model="gen.zone_id">
+                <label for="spatialrepresentativeness-srcrud-zone" class="block font-bold">Zone</label>
+                <select id="spatialrepresentativeness-srcrud-zone" class="select w-full" v-model="gen.zone_id">
                   <option v-for="o in options.lookups.zones" :key="o.value" :value="o.value">{{ o.label }}</option>
                 </select>
               </div>
               <div>
-                <div class="font-bold">Pollutant</div>
-                <select class="select w-full" v-model="gen.pollutant_id">
+                <label for="spatialrepresentativeness-srcrud-pollutant" class="block font-bold">Pollutant</label>
+                <select id="spatialrepresentativeness-srcrud-pollutant" class="select w-full" v-model="gen.pollutant_id">
                   <option v-for="o in options.lookups.pollutants" :key="o.value" :value="o.value">{{ o.label }}</option>
                 </select>
               </div>
             </template>
             <div>
-              <div class="font-bold">Reporting metric</div>
-              <select class="select w-full" v-model="gen.reporting_metric_id">
+              <label for="spatialrepresentativeness-srcrud-reporting-metric" class="block font-bold">Reporting metric</label>
+              <select id="spatialrepresentativeness-srcrud-reporting-metric" class="select w-full" v-model="gen.reporting_metric_id">
                 <option v-for="o in options.lookups.reportingmetrics" :key="o.value" :value="o.value">{{ o.label }}</option>
               </select>
             </div>
             <div>
-              <div class="font-bold">Reporting year</div>
-              <input type="number" class="input w-full" v-model="gen.reporting_year" />
+              <label for="spatialrepresentativeness-srcrud-reporting-year" class="block font-bold">Reporting year</label>
+              <input id="spatialrepresentativeness-srcrud-reporting-year" type="number" class="input w-full" v-model="gen.reporting_year" />
             </div>
             <div class="col-span-2 flex justify-end">
               <button type="button" class="button" :disabled="!genReady" @click="generateSrsId">Use this SRS Id</button>
@@ -300,8 +302,8 @@ const pointToLayer = (_, latlng) => {
         <div v-for="p in optionalProps" :key="p.prop" class="mb-2">
           <div class="font-bold">{{ p.label }} <span class="text-nord3 font-normal text-xs">(optional)</span></div>
           <input v-if="p.type === 'text'" type="text" class="input w-full"
-            v-model="obj[p.prop]" :disabled="isEdit && !p.enableInEdit" />
-          <select v-else-if="p.type === 'lookup'" class="select w-full" v-model="obj[p.prop_id]">
+            v-model="obj[p.prop]" :aria-label="p.label" :disabled="isEdit && !p.enableInEdit" />
+          <select v-else-if="p.type === 'lookup'" class="select w-full" v-model="obj[p.prop_id]" :aria-label="p.label">
             <option value="">—</option>
             <option v-for="opt in options.lookups[p.lookup]" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
           </select>
@@ -323,7 +325,7 @@ const pointToLayer = (_, latlng) => {
 
         <!-- Import utility: EPSG + file button inline -->
         <div class="flex items-center gap-3 mb-1 flex-wrap">
-          <select class="select text-sm" v-model="sourceEpsg">
+          <select class="select text-sm" v-model="sourceEpsg" aria-label="Coordinate system of the file">
             <option :value="4326">EPSG:4326 (WGS84)</option>
             <option :value="4258">EPSG:4258 (ETRS89)</option>
             <option :value="3035">EPSG:3035 (LAEA Europe)</option>
@@ -359,7 +361,7 @@ const pointToLayer = (_, latlng) => {
 
     <div class="border-t border-gray-300 mt-4"></div>
     <div class="flex justify-end pt-2 gap-4">
-      <button class="button" @click="handleSave" :disabled="!isFormValid">Save</button>
+      <button type="button" class="button button-primary" @click="handleSave" :disabled="saving || (!isFormValid)">Save</button>
       <button class="button" @click="$emit('close')">Cancel</button>
     </div>
   </Popup>

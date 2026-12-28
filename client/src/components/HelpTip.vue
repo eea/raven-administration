@@ -79,7 +79,9 @@ const panelStyle = computed(() => {
       :target="href ? '_blank' : null"
       :rel="href ? 'noopener noreferrer' : null"
       tabindex="0"
-      class="inline-flex align-middle text-nord10 hover:text-nord9"
+      :role="href ? null : 'note'"
+      aria-label="Help"
+      class="inline-flex align-middle text-nord10 hover:text-nord0"
       :class="href ? 'cursor-pointer' : 'cursor-help'"
       @click.stop
       @focus="focused = true"

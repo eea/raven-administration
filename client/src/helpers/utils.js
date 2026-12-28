@@ -1,3 +1,5 @@
+import { escapeCsvValue } from "./utilsCopy";
+
 /** Text for use inside HTML: ag-grid cell renderers and Confirm render HTML strings. */
 export const escapeHtml = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -30,41 +32,6 @@ export const sortBy = (arr, props) => {
   return arr.sort(fieldSorter(props));
 };
 
-export const tblToCsv = (id, name, separator = ",") => {
-  // Select rows from id
-  var rows = document.querySelectorAll("table#" + id + " tr");
-  // Construct csv
-  var csv = [];
-  for (var i = 0; i < rows.length; i++) {
-    var row = [],
-      cols = rows[i].querySelectorAll("td, th");
-    for (var j = 0; j < cols.length; j++) {
-      // Clean innertext to remove multiple spaces and jumpline (break csv)
-      var data = cols[j].innerText.replace(/(\r\n|\n|\r)/gm, "").replace(/(\s\s)/gm, " ");
-      data = data.replace(/"/g, '""');
-
-      if (cols[j].childElementCount > 0 && cols[j].firstChild?.classList.contains("n-checkbox")) {
-        data = "'" + cols[j].firstChild?.classList.contains("n-checkbox-checked") + "'";
-      }
-
-      // Push escaped string
-      row.push('"' + data + '"');
-    }
-    csv.push(row.join(separator));
-  }
-  var csv_string = csv.join("\n");
-  // Download it
-  var filename = name + ".csv";
-  var link = document.createElement("a");
-  link.style.display = "none";
-  link.setAttribute("target", "_blank");
-  link.setAttribute("href", "data:text/csv;charset=utf-8," + encodeURIComponent(csv_string));
-  link.setAttribute("download", filename);
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-};
-
 /**
  * Download array data as CSV file
  * @param {Array} data - Array of objects to export
@@ -77,40 +44,15 @@ export const downloadCsv = (data, columnMapping, filename) => {
     return;
   }
 
-  let csvData;
+  // [field, header] pairs, in the order of the mapping or of the first row.
+  const columns = Array.isArray(columnMapping)
+    ? columnMapping.map((col) => [col.field, col.headerName || col.field])
+    : Object.entries(columnMapping ?? Object.fromEntries(Object.keys(data[0]).map((k) => [k, k])));
 
-  // If columnMapping is an object, convert data using field->header mapping
-  if (columnMapping && !Array.isArray(columnMapping)) {
-    csvData = data.map((row) => {
-      const mappedRow = {};
-      for (const [field, header] of Object.entries(columnMapping)) {
-        mappedRow[header] = row[field];
-      }
-      return mappedRow;
-    });
-  }
-  // If columnMapping is an array of column definitions
-  else if (Array.isArray(columnMapping)) {
-    csvData = data.map((row) => {
-      const mappedRow = {};
-      columnMapping.forEach((col) => {
-        const header = col.headerName || col.field;
-        mappedRow[header] = row[col.field];
-      });
-      return mappedRow;
-    });
-  }
-  // No mapping - use data as-is
-  else {
-    csvData = data;
-  }
+  const line = (values) => values.map(escapeCsvValue).join(",");
+  const csv = [line(columns.map(([, header]) => header)), ...data.map((row) => line(columns.map(([field]) => row[field])))].join("\n");
 
-  // Generate CSV string
-  const csv = [Object.keys(csvData[0] || {}).join(","), ...csvData.map((row) => Object.values(row).join(","))].join("\n");
-
-  // Create and trigger download
-  const blob = new Blob([csv], { type: "text/csv" });
-  const url = window.URL.createObjectURL(blob);
+  const url = window.URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
   const a = document.createElement("a");
   a.href = url;
   a.download = `${filename}.csv`;

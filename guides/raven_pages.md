@@ -109,7 +109,7 @@ Most pages use the same layout: a toolbar, an AG Grid table and a create/edit di
 
 **Toolbar**
 - Page title.
-- **Add** (blue `+` button, title "Add"): opens the Create dialog. Some pages hide it.
+- **Add** (blue `+` button, title "Add"): opens the Add dialog. Some pages hide it.
 - **Upload** (upload icon, title "Upload"): shown only on pages that support CSV import. It opens a file picker that accepts `.csv` and `.gpkg`, posts the file and reloads the grid. On success it shows "*<Page> imported successfully*".
 - **Download** (download icon, title "Download"): downloads the table as CSV. Some pages hide it.
 - Page-specific toolbar buttons, such as the wand icons, appear after these.
@@ -120,24 +120,25 @@ Most pages use the same layout: a toolbar, an AG Grid table and a create/edit di
 - Every column is sortable and has an AG Grid column filter in its header menu.
 - Long headers show a tooltip when truncated.
 - **⊞ Columns** (above the grid, top-right) shows or hides columns. Some columns are hidden by default. Your choices are stored per page in the browser.
-- **Double-click** a row to open the Edit dialog.
-- **Right-click** a row for the context menu, which has an "Actions" header:
+- **Double-click** a row, or press **Enter** on it, to open the Edit dialog.
+- **Right-click** a row, use the **⋮** button at the end of the row, or press **Shift+F10** (or the menu key) for the context menu, which has an "Actions" header:
   - **Edit**
-  - **Duplicate**, only where enabled. It opens Create, prefilled from the row.
-  - **Delete**, which asks "Are you sure you want to delete?"
+  - **Duplicate**, only where enabled. It opens Add, prefilled from the row.
+  - **Delete**, which asks first and names the row
   - Page-specific items
   - Always present: **Copy cell value**, **Copy rows as CSV** and **Copy headers as CSV** (to the clipboard).
 - **Deep link `?focus=<key>[,<key>…]`** selects, highlights (yellow) and scrolls to those rows, and clears the search box first. A composite key is written as its values joined with `|`. If the row is missing, a warning toast appears. Compliance feedback links on Dataflow and Assessment use this.
 - **`?from=setup`**: when a page is opened from Assessment (the **Open as full page** icon), an **← Assessment** button appears in the toolbar and returns to the same year, step and table view.
 
 **Create/Edit dialog** (generic)
-- Titled "Create <Entity>" or "Edit <Entity>".
+- Titled "Add <Entity>" or "Edit <Entity>".
 - Fields are split into **Required** and **Optional** sections. Some pages place them side by side, others stack them.
 - Field types: text, number, checkbox, lookup (dropdown), textarea, and date-time picker (sent as `yyyy-MM-dd HH:00`, so minutes are dropped).
 - Fields that cannot change after creation, usually the Id, show as disabled in Edit.
 - Fields can have an ⓘ help tooltip. Some include a link to the directive.
 - **Save** stays disabled until every required field has a value. Number 0 and unchecked checkboxes count as values.
 - Empty strings are sent as `null`.
+- **Escape** or **×** closes the dialog. If something was changed, Raven asks first. **Cancel** closes it without asking.
 - Messages: "Inserting/Updating/Deleting data, Please wait!", then "<Page> saved" or "<Page> deleted".
 - Server errors appear as the API's message.
 
@@ -1133,7 +1134,7 @@ Permissions are booleans on a **Group** (Access → Groups). A user can belong t
 | `data` (Data) | Data group: Dashboard, Latest data, Historical data, Statistics, Exceedances, Map, R Notebook |
 | `exporting` (EEA dataflow) | Data → Dataflow (the Data group header shows with `data` OR `exporting`) |
 | `importing` (Importing) | Import process → **Import** (was *Manual import*), but only with `allnetworks`. Lets a user import observations without metadata-editing rights (the API accepts `management` OR `importing`, plus `allnetworks`) |
-| `processing` (Processing) | Import process → Auto validate, Convert, Calculate, Scale, Groups |
+| `processing` (Processing) | Import process → Auto validate, Convert, Calculate, Scale, Sampling point groups |
 | `qualitycontrol` (Quality control) | Quality control → Validate, Verify |
 | `users` (Users) | Access → Users, Groups |
 | `allnetworks` (All networks) | No menu item on its own. It removes the network restriction and is required in addition to `management` for the national/instance-wide pages listed above |
@@ -1279,10 +1280,10 @@ The Import process group header shows when `processing` OR ((`management` OR `im
 </details>
 
 - **Purpose:** Group sampling points at the same station that come from one instrument (e.g. NO/NO2/NOx), so a validity flag on one member is applied to all of them. The groups are used by auto-validation during import and by manual flagging on Validate.
-- **Required permission:** `processing` (the menu item is "Groups" under Import process; not the Access → Groups page).
+- **Required permission:** `processing` (the menu item is "Sampling point groups" under Import process; not the Access → Groups page).
 - **Features:**
   - A grid with columns Group ID, Station, Members, plus a toolbar filter.
-  - **Add** opens "New group": choose a *Station*, then tick *Members* in a checklist (with an "N selected" counter). The list shows only that station's sampling points that are not yet in a group.
+  - **Add** opens "Add group": choose a *Station*, then tick *Members* in a checklist (with an "N selected" counter). The list shows only that station's sampling points that are not yet in a group.
   - Right-click a row for **Edit** ("Edit group": the station is locked; tick or untick members, and each change is saved as a separate add or remove call) and **Delete** (confirm text: "This will ungroup N sampling points. Are you sure?"). Double-click opens Edit.
 - **Data written/read:** `sampling_point_groups` (group_id, sampling_point_id). Read by auto-validation during import and by flagging on Validate. Validate also shows the group members' values side by side.
 - **Notes/gotchas:**
@@ -1473,7 +1474,7 @@ deployment were left out.*
   - "Rebuild" acts only on the example ids returned (a limited sample), so it may need to be run more than once.
   - The menu item is hidden once the list is empty (checked when the menu loads and each time the page opens). The page is still reachable at `/misc/upgrade`.
 
-### Users — `/acess/users`
+### Users — `/access/users`
 ![Users](assets/screenshots/acess_users.png)
 
 <details><summary>More screenshots</summary>
@@ -1484,7 +1485,7 @@ deployment were left out.*
 
 </details>
 
-(Note the route spelling `acess`, not `access`.)
+(The old address, spelled `/acess/`, still works.)
 
 - **Purpose:** Manage local user accounts and their group membership. The groups decide the permissions.
 - **Required permission:** `users`.
@@ -1499,7 +1500,7 @@ deployment were left out.*
   - Permission changes take effect when the user signs in again or the token refreshes.
   - This page has no Download button.
 
-### Groups (access) — `/acess/groups`
+### Groups (access) — `/access/groups`
 ![Groups](assets/screenshots/acess_groups.png)
 
 <details><summary>More screenshots</summary>

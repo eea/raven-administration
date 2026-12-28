@@ -61,7 +61,7 @@ const copy = async () => {
     </p>
 
     <div class="flex gap-2 items-center mb-4">
-      <input ref="input" type="file" accept=".pdf,application/pdf" class="input flex-1 text-sm" />
+      <input ref="input" aria-label="PDF file" type="file" accept=".pdf,application/pdf" class="input flex-1 text-sm" />
       <button class="button" :disabled="uploading" @click="upload">
         {{ uploading ? "Uploading…" : "Upload" }}
       </button>

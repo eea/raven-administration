@@ -82,10 +82,10 @@ onUnmounted(() => window.removeEventListener("keydown", onGlobalKey));
           <div class="flex items-center gap-3 px-4 h-14 border-b border-nord5">
             <IconSearch class="text-xl text-nord10 shrink-0" />
             <input
-              ref="input"
+              ref="input" aria-label="Go to page"
               v-model="q"
               placeholder="Go to page…"
-              class="flex-1 bg-transparent outline-none focus-visible:outline-none text-[1.05rem] text-nord0 placeholder:text-[#9aa6ba]"
+              class="flex-1 bg-transparent outline-none focus-visible:outline-none text-[1.05rem] text-nord0 placeholder:text-[#667389]"
               @keydown.down.prevent="move(1)"
               @keydown.up.prevent="move(-1)"
               @keydown.enter.prevent="go(results[idx])"

@@ -213,8 +213,8 @@ const downloadAll = async () => {
     <container>
       <!-- Year selector + Download All -->
       <div class="flex items-center gap-4 mb-6">
-        <div class="font-bold">Reporting Year</div>
-        <select v-model="selectedYear" class="select" :disabled="isDownloading || isLoading">
+        <label for="dataflow-dataflow-reporting-year" class="block font-bold">Reporting Year</label>
+        <select id="dataflow-dataflow-reporting-year" v-model="selectedYear" class="select" :disabled="isDownloading || isLoading">
           <option v-if="isLoading" disabled>Loading...</option>
           <option v-for="year in yearOptions" :key="year" :value="year">{{ year }}</option>
         </select>
@@ -248,9 +248,7 @@ const downloadAll = async () => {
           {{ t.title }} &mdash; fix in <strong>{{ t.where }}</strong>.
         </div>
         <div class="text-nord3 text-xs mt-2">
-          <span class="hover:underline cursor-pointer" @click="$router.push({ name: 'FinishTheUpgrade' })">
-            Misc &rarr; Finish the upgrade
-          </span>
+          <router-link :to="{ name: 'FinishTheUpgrade' }">Misc &rarr; Finish the upgrade</router-link>
           explains each one and what to do about it.
         </div>
       </div>

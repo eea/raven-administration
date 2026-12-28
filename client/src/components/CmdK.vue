@@ -70,13 +70,14 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
             <IconSearch class="text-nord10 text-xl shrink-0" />
             <input
               ref="inputRef"
+              aria-label="Filter this page"
               type="text"
               :value="localQ"
               @input="onInput"
               placeholder="Filter this page…"
-              class="flex-1 outline-none focus-visible:outline-none bg-transparent text-[1.05rem] text-nord0 placeholder:text-[#9aa6ba]"
+              class="flex-1 outline-none focus-visible:outline-none bg-transparent text-[1.05rem] text-nord0 placeholder:text-[#667389]"
             />
-            <button v-if="localQ" @click="clear" class="text-nord3 hover:text-nord0 transition-colors">
+            <button v-if="localQ" type="button" aria-label="Clear" @click="clear" class="text-nord3 hover:text-nord0 transition-colors">
               <IconClose class="text-base" />
             </button>
             <kbd class="hidden sm:inline-flex shrink-0">Enter</kbd>

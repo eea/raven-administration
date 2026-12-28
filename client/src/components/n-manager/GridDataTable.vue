@@ -16,7 +16,8 @@ const props = defineProps({
   hiddenCols: {
     type: Set,
     default: () => new Set()
-  }
+  },
+  loading: Boolean
 });
 
 const emit = defineEmits(["update:selected", "on-dbl-click", "context-menu-action", "grid-ready"]);
@@ -42,7 +43,7 @@ const columns = computed(() => {
       if (prop.type === "checkbox") {
         col.cellRenderer = (params) => {
           const checked = params.value ? "checked" : "";
-          return `<input type="checkbox" ${checked} disabled />`;
+          return `<input type="checkbox" aria-label="${checked ? "Yes" : "No"}" ${checked} disabled />`;
         };
       }
 
@@ -82,6 +83,7 @@ const onDoubleClick = (data, event, gridEvent) => {
         :responsive="true"
         :get-row-style="getRowStyle"
         :show-copy-options="true"
+        :loading="loading"
         @context-menu-action="onContextMenuAction"
         @on-double-click="onDoubleClick"
         @grid-ready="(api) => emit('grid-ready', api)"

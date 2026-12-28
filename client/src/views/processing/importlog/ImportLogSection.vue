@@ -261,10 +261,11 @@ defineExpose({ reload: () => load(true) });
       </div>
       <div class="relative flex w-full sm:w-auto">
         <IconSearch
-          class="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#9aa6ba] pointer-events-none"
+          class="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#667389] pointer-events-none"
         />
         <input
           v-model="q"
+          aria-label="Filter the import log"
           placeholder="Type to filter"
           class="input w-full sm:w-64 pl-8!"
           type="search"
@@ -277,6 +278,7 @@ defineExpose({ reload: () => load(true) });
         :columns="columns"
         :loading="loading"
         :search-word="q"
+        :quick-filter="q"
         :get-row-id="rowId"
         :filter="true"
         :enableCellTextSelection="true"

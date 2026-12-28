@@ -76,7 +76,7 @@ const onFilterEnter = () => {
           ref="filterRef"
           v-model="filter"
           type="text"
-          placeholder="Filter flags…"
+          placeholder="Filter flags…" aria-label="Filter flags"
           class="input w-full text-sm"
           @keydown.enter.prevent="onFilterEnter"
           @click.stop />

@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, onBeforeUnmount, onMounted } from "vue";
 import { useRoute } from "vue-router";
 
 import CommonLayout from "../../../components/CommonLayout.vue";
@@ -77,6 +77,11 @@ onMounted(async () => {
 const loadData = async () => {
   timeseries.value = await Service.timeseries();
 };
+
+onBeforeUnmount(() => {
+  chart1?.destroy();
+  chart2?.destroy();
+});
 
 const updateCharts = () => {
   if (!chart1 || !chart2) return;
@@ -170,7 +175,18 @@ const onShowAdd = () => {
   return openCrud({ sampling_point_id: timeserieId.value, gas_concentration: lastRow.value?.gas_concentration ?? null }, false);
 };
 
+const saving = ref(false);
 const onSaveCrud = async (items) => {
+  if (saving.value) return;
+  saving.value = true;
+  try {
+    await saveItems(items);
+  } finally {
+    saving.value = false;
+  }
+};
+
+const saveItems = async (items) => {
   const list = Array.isArray(items) ? items : [items];
   if (isEdit.value) {
     Eventy.showMessage("Updating scaling point. Please wait", "loading");
@@ -218,15 +234,15 @@ const cmp_scalingpoints = computed(() => [...scalingpoints.value].reverse());
 
 <template>
   <common-layout>
-    <confirm :show="showConfirm" title="Delete" text="Are you sure you want to delete the scaling point?" @close="close" @ok="onSaveDelete" />
+    <confirm :show="showConfirm" title="Delete scaling point" :text="`Are you sure you want to delete the scaling point of ${selected?.timestamp}?`" ok-text="Delete" danger @close="close" @ok="onSaveDelete" />
     <tool-bar title="Scale" :show-filter="false" @add-click="onShowAdd" :show-download="false" />
-    <Crud :show="showCrud" :obj="selected" :is-edit="isEdit" :group-members="groupMembers" :primary-pollutant="primaryPollutant" :scaling-points="scalingpoints" @close="close" @save="onSaveCrud" />
+    <Crud :show="showCrud" :saving="saving" :obj="selected" :is-edit="isEdit" :group-members="groupMembers" :primary-pollutant="primaryPollutant" :scaling-points="scalingpoints" @close="close" @save="onSaveCrud" />
 
     <container>
       <div class="flex gap-3">
         <div class="flex-1">
-          <div class="font-bold">Sampling point</div>
-          <select class="select w-full" v-model="timeserieId">
+          <label for="scale-scale-sampling-point" class="block font-bold">Sampling point</label>
+          <select id="scale-scale-sampling-point" class="select w-full" v-model="timeserieId">
             <option value="">Select sampling point</option>
             <option v-for="opt in timeseries" :key="opt.value" :value="opt.value" :class="opt.hasscalingpoint ? 'border-l-2 border-nord7' : ''">{{ opt.label }}</option>
           </select>
@@ -244,7 +260,7 @@ const cmp_scalingpoints = computed(() => [...scalingpoints.value].reverse());
     </div>
     <div class="flex items-center gap-2 mt-2 text-sm text-nord3" v-show="showPlotAndTable">
       <span>Show last</span>
-      <select v-model.number="chartLimit" @change="updateCharts()" class="select">
+      <select v-model.number="chartLimit" aria-label="Show last" @change="updateCharts()" class="select">
         <option :value="10">10</option>
         <option :value="50">50</option>
         <option :value="100">100</option>

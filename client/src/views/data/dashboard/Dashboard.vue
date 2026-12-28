@@ -16,7 +16,6 @@ import FavoritesPicker from "../../../components/favorites/FavoritesPicker.vue";
 import FavoritesManager from "../../../components/favorites/FavoritesManager.vue";
 import FavoritesService from "../../../components/favorites/service";
 import Eventy from "../../../helpers/eventy";
-import { escapeHtml } from "../../../helpers/utils";
 
 const PREF_KEY = "raven_default_view";
 const isDefault = ref(localStorage.getItem(PREF_KEY) === "Dashboard");
@@ -189,7 +188,7 @@ const onUpdate = (updated) => {
 
 // The trash button asks first; the plot's settings are gone once it is removed.
 const removeTarget = ref(null);
-const removeText = () => `Remove <strong>${escapeHtml(removeTarget.value?.title || "Untitled")}</strong> from the dashboard? Its settings cannot be restored.`;
+const removeText = () => `Remove ${removeTarget.value?.title || "Untitled"} from the dashboard? Its settings cannot be restored.`;
 
 const onRemove = (id) => {
   removeTarget.value = plots.value.find((p) => p.id === id) ?? null;
@@ -205,7 +204,7 @@ const confirmRemove = () => {
 
 <template>
   <common-layout>
-    <confirm :show="!!removeTarget" title="Remove plot" :text="removeText()" @close="removeTarget = null" @ok="confirmRemove" />
+    <confirm :show="!!removeTarget" title="Remove plot" :text="removeText()" ok-text="Remove" danger @close="removeTarget = null" @ok="confirmRemove" />
     <tool-bar title="Dashboard" :show-filter="false" :show-download="false" @add-click="openAdd">
       <CircleHover class="ml-1 self-center" @click="toggleDefault" :title="isDefault ? 'Opens here after login' : 'Open here after login'">
         <icon-heart v-if="isDefault" class="text-nord10 text-[1.05rem] self-center" />
@@ -241,12 +240,12 @@ const confirmRemove = () => {
     </div>
 
     <!-- Add / Edit popup -->
-    <Popup :show="showPopup" :title="editingId ? 'Edit Plot' : 'Add Plot'" @on-close="closePopup" class="w-[90%]! h-[90%]!">
+    <Popup :show="showPopup" :title="editingId ? 'Edit Plot' : 'Add Plot'" @on-close="closePopup" guard class="w-[90%]! h-[90%]!">
       <div class="flex flex-col gap-4 pt-1 h-full">
         <!-- Title -->
         <div class="flex flex-col gap-1">
-          <label class="text-xs font-bold text-nord3 uppercase tracking-wide">Title</label>
-          <input v-model="formTitle" class="input" placeholder="e.g. PM2.5 – Station A" />
+          <label for="dashboard-dashboard-title" class="text-xs font-bold text-nord3 uppercase tracking-wide">Title</label>
+          <input id="dashboard-dashboard-title" v-model="formTitle" class="input" placeholder="e.g. PM2.5 – Station A" />
         </div>
 
         <!-- Time preset -->
@@ -294,7 +293,7 @@ const confirmRemove = () => {
             Series
             <span v-if="formIds.size" class="ml-1 text-nord10 normal-case font-normal">({{ formIds.size }} selected)</span>
           </label>
-          <input :value="searchQuery" class="input" placeholder="Search station, pollutant, timestep…" @input="onSearch($event.target.value)" />
+          <input aria-label="Search sampling points" :value="searchQuery" class="input" placeholder="Search station, pollutant, timestep…" @change.stop @input.stop="onSearch($event.target.value)" />
           <div class="h-full">
             <DataTable :font-size="12" :columns="timeseriesColumns" :data="allTimeseries" selection-mode="multiRow" :get-row-id="(p) => p.data.sampling_point_id" @grid-ready="onGridReady" @first-data-rendered="onGridFirstData" @selection-changed="onSelectionChanged" />
           </div>
@@ -310,10 +309,10 @@ const confirmRemove = () => {
             </button>
           </div>
           <div class="flex gap-2">
-            <button class="button" @click="closePopup">Cancel</button>
             <button class="button button-primary" :disabled="!formTitle.trim() || !formIds.size" @click="savePopup">
               {{ editingId ? "Save" : "Add plot" }}
             </button>
+            <button class="button" @click="closePopup">Cancel</button>
           </div>
         </div>
       </div>

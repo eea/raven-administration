@@ -66,7 +66,7 @@ const onSave = async () => {
             Country
             <span class="text-nord11">*</span>
           </label>
-          <select class="select w-full" v-model="settings.country_code_id">
+          <select class="select w-full" v-model="settings.country_code_id" aria-label="Country">
             <option value="">Select country</option>
             <option v-for="c in lookups.countries" :key="c.value" :value="c.value">{{ c.label }}</option>
           </select>
@@ -77,7 +77,7 @@ const onSave = async () => {
             Timezone
             <span class="text-nord11">*</span>
           </label>
-          <select class="select w-full" v-model="settings.timezone_id">
+          <select class="select w-full" v-model="settings.timezone_id" aria-label="Timezone">
             <option value="">Select timezone</option>
             <option v-for="t in lookups.timezones" :key="t.value" :value="t.value">{{ t.label }}</option>
           </select>
@@ -92,8 +92,8 @@ const onSave = async () => {
         <div class="font-bold mb-2">Appearance</div>
         <div class="flex gap-4 items-start flex-wrap">
           <div class="w-64">
-            <label class="font-bold">Default palette</label>
-            <select class="select w-full" v-model="settings.default_palette">
+            <label for="settings-settings-default-palette" class="font-bold">Default palette</label>
+            <select id="settings-settings-default-palette" class="select w-full" v-model="settings.default_palette">
               <option v-for="p in PALETTES" :key="p.id" :value="p.id">{{ p.name }}</option>
             </select>
             <div class="text-xs text-nord3 mt-1">Used by everyone who has not picked a palette.</div>

@@ -1,16 +1,13 @@
 <script setup>
 import { AllCommunityModule, ModuleRegistry, ClientSideRowModelModule, TooltipModule } from "ag-grid-community";
 import { AgGridVue } from "ag-grid-vue3";
-import { ref, watch, computed } from "vue";
+import { getCurrentInstance, ref, watch, computed } from "vue";
 import { themeQuartz } from "ag-grid-community";
 import CMenu from "./CMenu.vue";
 import { rowsToCsv, columnHeadersToCsv, copyToClipboard, copyCellValue } from "../helpers/utilsCopy.js";
 import { escapeHtml } from "../helpers/utils.js";
 import { numericAwareComparator } from "../helpers/gridSort.js";
 import IconCopy from "~icons/ic/twotone-content-copy";
-// import IconCopyCell from "~icons/ic/twotone-content-copy";
-// import IconCopyRows from "~icons/ic/twotone-content-paste";
-// import IconCopyHeaders from "~icons/ic/twotone-view-headline";
 
 ModuleRegistry.registerModules([AllCommunityModule, ClientSideRowModelModule, TooltipModule]);
 
@@ -44,10 +41,23 @@ const props = defineProps({
     required: false,
     default: ""
   },
+  // Shows only the rows that contain every word of this text, in any column.
+  quickFilter: {
+    type: String,
+    required: false,
+    default: ""
+  },
   loading: {
     type: Boolean,
     required: false,
     default: false
+  },
+  // A grid with its own menu items gets a last column with a button that opens the
+  // menu, for the keyboard, touch, and anyone who does not try a right-click.
+  actionsColumn: {
+    type: Boolean,
+    required: false,
+    default: true
   },
   floatingFilter: {
     type: Boolean,
@@ -113,6 +123,33 @@ const colDefs = ref([]);
 const gridApi = ref(null);
 const builtinMenuRef = ref(null);
 const contextData = ref(null);
+const slots = defineSlots();
+const hasCustomMenuItems = computed(() => {
+  return !!slots["context-menu-items"];
+});
+
+const ACTIONS = "__actions";
+const actionsColDef = {
+  colId: ACTIONS,
+  headerName: "",
+  headerTooltip: "Actions",
+  headerValueGetter: () => "",
+  width: 44,
+  minWidth: 44,
+  maxWidth: 44,
+  flex: 0,
+  pinned: "right",
+  lockPosition: "right",
+  sortable: false,
+  filter: false,
+  floatingFilter: false,
+  resizable: false,
+  suppressHeaderMenuButton: true,
+  suppressMovable: true,
+  cellClass: "dt-actions",
+  cellRenderer: () => `<button type="button" tabindex="-1" aria-label="Actions" title="Actions">&#8942;</button>`
+};
+const gridColDefs = computed(() => (props.actionsColumn && hasCustomMenuItems.value && colDefs.value.length ? [...colDefs.value, actionsColDef] : colDefs.value));
 
 defineExpose({ gridApi });
 
@@ -219,38 +256,48 @@ watch(
   { immediate: true }
 );
 
-const onClicked = (event) => {
-  const { detail, button, ctrlKey } = event.event; // Extract properties
+const instance = getCurrentInstance();
+const hasDoubleClick = () => !!instance.vnode.props?.onOnDoubleClick;
 
+const hasMenu = () => hasCustomMenuItems.value || props.showCopyOptions;
+
+/** Opens the row's menu at the cell, for the keyboard and the actions button. */
+const openMenuAtCell = (event) => {
+  if (!hasMenu()) return;
+  const cell = event.event.target.closest?.(".ag-cell") ?? document.activeElement;
+  const r = cell.getBoundingClientRect();
+  openMenu(event, { x: r.left, y: r.bottom });
+};
+
+/** Enter does what a double-click does; Shift+F10 and the menu key open the row's menu. */
+const onCellKeyDown = (event) => {
+  const key = event.event;
+  if (event.node?.isEditing?.() || event.api.getEditingCells().length || key.target.matches?.("input, select, textarea")) return;
+  const actions = event.column?.getColId() === ACTIONS;
+  if (key.key === "ContextMenu" || (key.shiftKey && key.key === "F10") || (actions && (key.key === "Enter" || key.key === " "))) {
+    key.preventDefault();
+    openMenuAtCell(event);
+  } else if (key.key === "Enter" && !event.column?.isCellEditable(event.node)) {
+    if (hasDoubleClick()) {
+      key.preventDefault();
+      emit("on-double-click", event.data, key, event);
+    } else if (hasCustomMenuItems.value) {
+      key.preventDefault();
+      openMenuAtCell(event);
+    }
+  }
+};
+
+const onClicked = (event) => {
+  const { detail, button } = event.event; // Extract properties
+
+  if (event.column?.getColId() === ACTIONS && button === 0) {
+    openMenuAtCell(event);
+    return;
+  }
   // Right-click (button === 2) - show unified context menu
   if (button === 2) {
-    // Ensure the right-clicked row is selected for consistent UX with bulk operations
-    if (gridApi.value && event.data) {
-      const selectedRows = gridApi.value.getSelectedRows();
-      const isRowSelected = selectedRows.some((r) => r === event.data);
-
-      if (!isRowSelected) {
-        if (ctrlKey) {
-          // Ctrl+right-click: add to existing selection
-          gridApi.value.forEachNode((node) => {
-            if (node.data === event.data) {
-              node.setSelected(true);
-            }
-          });
-        } else {
-          // Plain right-click: replace selection with clicked row
-          gridApi.value.deselectAll();
-          gridApi.value.forEachNode((node) => {
-            if (node.data === event.data) {
-              node.setSelected(true);
-            }
-          });
-        }
-      }
-    }
-
-    contextData.value = { row: event.data, event: event.event, gridEvent: event };
-    builtinMenuRef.value?.showMenu(contextData.value, event.event);
+    openMenu(event);
     return;
   }
   // Double-click
@@ -264,12 +311,49 @@ const onClicked = (event) => {
   }
 };
 
+const openMenu = (event, at = null) => {
+  const { ctrlKey } = event.event;
+  // Ensure the right-clicked row is selected for consistent UX with bulk operations
+  if (gridApi.value && event.data) {
+    const selectedRows = gridApi.value.getSelectedRows();
+    const isRowSelected = selectedRows.some((r) => r === event.data);
+
+    if (!isRowSelected) {
+      if (ctrlKey) {
+        // Ctrl+right-click: add to existing selection
+        gridApi.value.forEachNode((node) => {
+          if (node.data === event.data) {
+            node.setSelected(true);
+          }
+        });
+      } else {
+        // Plain right-click: replace selection with clicked row
+        gridApi.value.deselectAll();
+        gridApi.value.forEachNode((node) => {
+          if (node.data === event.data) {
+            node.setSelected(true);
+          }
+        });
+      }
+    }
+  }
+
+  contextData.value = { row: event.data, event: event.event, gridEvent: event };
+  builtinMenuRef.value?.showMenu(contextData.value, event.event, at);
+};
+
+// The matches are marked by the cell renderer, which runs again only when told to.
+watch(
+  () => props.searchWord,
+  () => gridApi.value?.refreshCells({ force: true })
+);
+
 /**
  * Get visible columns from the grid API
  */
 const getVisibleColumns = () => {
   if (!gridApi.value) return [];
-  return gridApi.value.getAllDisplayedColumns().map((col) => col.getColDef());
+  return gridApi.value.getAllDisplayedColumns().map((col) => col.getColDef()).filter((col) => col.colId !== ACTIONS);
 };
 
 /**
@@ -318,12 +402,6 @@ const handleMenuAction = async (action) => {
   builtinMenuRef.value?.hideMenu();
 };
 
-const hasCustomMenuItems = computed(() => {
-  return !!slots["context-menu-items"];
-});
-
-const slots = defineSlots();
-
 const onSelectionChanged = (event) => {
   emit("selection-changed", event.api.getSelectedRows());
 };
@@ -358,7 +436,7 @@ const onFirstDataRendered = (params) => {
 </script>
 
 <template>
-  <ag-grid-vue @selection-changed="onSelectionChanged" :rowSelection="rowSelection" :getRowId="getRowId" :tooltipShowDelay="0" :tooltipHideDelay="10000" :tooltipShowMode="tooltipShowMode" style="width: 100%; height: 100%" :loading="loading" :getRowStyle="getRowStyle" :defaultColDef="defaultColDef" :columnDefs="colDefs" :rowData="data" :theme="myTheme" :suppressClickEdit="false" :suppressRowTransform="true" :suppressColumnVirtualisation="false" :immutableData="false" :suppressCellFlash="true" :enableCellTextSelection="enableCellTextSelection" @grid-ready="onGridReady" @grid-size-changed="onGridSizeChanged" @first-data-rendered="onFirstDataRendered" @cell-context-menu="onClicked" @cell-clicked="onClicked" oncontextmenu="return false;"></ag-grid-vue>
+  <ag-grid-vue @selection-changed="onSelectionChanged" :rowSelection="rowSelection" :getRowId="getRowId" :tooltipShowDelay="0" :tooltipHideDelay="10000" :tooltipShowMode="tooltipShowMode" style="width: 100%; height: 100%" :loading="loading" :getRowStyle="getRowStyle" :defaultColDef="defaultColDef" :columnDefs="gridColDefs" :quickFilterText="quickFilter" :rowData="data" :theme="myTheme" :suppressClickEdit="false" :suppressRowTransform="true" :suppressColumnVirtualisation="false" :immutableData="false" :suppressCellFlash="true" :enableCellTextSelection="enableCellTextSelection" @grid-ready="onGridReady" @grid-size-changed="onGridSizeChanged" @first-data-rendered="onFirstDataRendered" @cell-context-menu="onClicked" @cell-clicked="onClicked" @cell-key-down="onCellKeyDown" oncontextmenu="return false;"></ag-grid-vue>
 
   <!-- Context menu -->
   <CMenu ref="builtinMenuRef" @on-click="({ action }) => handleMenuAction(action)">
@@ -368,7 +446,7 @@ const onFirstDataRendered = (params) => {
       <!-- Built-in copy options -->
       <template v-if="showCopyOptions">
         <div v-if="hasCustomMenuItems" class="border-t border-nord4/70 my-1 mx-1"></div>
-        <div @click="handleAction('copy-cell')" class="pl-2 pr-4 py-1.5 flex cursor-pointer hover:bg-nord6 whitespace-nowrap">
+        <div v-if="contextData?.gridEvent?.column?.getColId() !== ACTIONS" @click="handleAction('copy-cell')" class="pl-2 pr-4 py-1.5 flex cursor-pointer hover:bg-nord6 whitespace-nowrap">
           <IconCopy class="text-nord9 text-base self-center" />
           <div class="self-center ml-1">Copy cell value</div>
         </div>

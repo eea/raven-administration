@@ -1,5 +1,6 @@
 <script setup>
-import { ref, computed, onMounted, watch, nextTick, defineComponent, markRaw, h } from "vue";
+import useLatestRequest from "../../../composables/useLatestRequest";
+import { ref, computed, onBeforeUnmount, onMounted, watch, nextTick, defineComponent, markRaw, h } from "vue";
 import { useRoute } from "vue-router";
 
 import { format, sub, isAfter, isBefore } from "date-fns";
@@ -200,11 +201,13 @@ const showData = async () => {
     chart.data = [];
     chart.update();
   }
-  await load();
-  Eventy.hideMessage();
+  if (await load()) Eventy.hideMessage();
 };
 
+const latest = useLatestRequest();
+// False when a later load has taken over: its answer is the one to show.
 const load = async () => {
+  const isLatest = latest.next();
   highlightId.value = null;
   const response = await Service.get({
     sampling_point_id: selectedId.value,
@@ -214,7 +217,9 @@ const load = async () => {
   // Support both old format (flat array) and new format ({rows, members})
   const rows = Array.isArray(response) ? response : (response.rows ?? []);
   const members = Array.isArray(response) ? [] : (response.members ?? []);
-  timevalues.value = await columnExtensions.mergeRowData(rows);
+  const merged = await columnExtensions.mergeRowData(rows);
+  if (!isLatest()) return false;
+  timevalues.value = merged;
   groupMembers.value = members;
   const sp = timeseries.value.find((t) => String(t.value) === String(selectedId.value));
   const timestep = sp?.timestep_seconds ?? null;
@@ -229,7 +234,14 @@ const load = async () => {
     pendingScrollTs.value = null;
     await scrollToTimestamp(ts);
   }
+  return true;
 };
+
+onBeforeUnmount(() => {
+  chart?.destroy();
+  chart = null;
+});
+
 const formatAndLoad = () => {
   chart.data = formatValues();
   chart.update();
@@ -469,12 +481,12 @@ const getRowId = (params) => String(params.data.id);
     <container>
       <div class="flex gap-2">
         <div>
-          <div class="font-bold">From</div>
-          <DatetimePicker v-model="fromtime" />
+          <label for="validate-validate-from" class="block font-bold">From</label>
+          <DatetimePicker id="validate-validate-from" v-model="fromtime" />
         </div>
         <div>
-          <div class="font-bold">To</div>
-          <DatetimePicker v-model="totime" />
+          <label for="validate-validate-to" class="block font-bold">To</label>
+          <DatetimePicker id="validate-validate-to" v-model="totime" />
         </div>
         <div>
           <br />
@@ -486,12 +498,12 @@ const getRowId = (params) => String(params.data.id);
         <div class="font-bold flex items-center gap-2">
           Sampling Point
           <FavoritesPicker title="Filter by favorite" @select="applyFavorite" />
-          <div v-if="activeFavorite" class="flex items-center gap-1 px-2 py-0.5 rounded-full bg-nord6 border border-nord4 text-xs font-normal text-nord2 cursor-pointer hover:border-nord11 select-none" title="Clear favorite filter" @click="activeFavorite = null">
+          <button type="button" v-if="activeFavorite" class="flex items-center gap-1 px-2 py-0.5 rounded-full bg-nord6 border border-nord4 text-xs font-normal text-nord2 cursor-pointer hover:border-nord11 select-none" title="Clear favorite filter" @click="activeFavorite = null">
             <span class="truncate max-w-40">{{ activeFavorite.name }}</span>
             <icon-close class="text-nord3" />
-          </div>
+          </button>
         </div>
-        <select class="select w-full" v-model="selectedId">
+        <select class="select w-full" v-model="selectedId" aria-label="Sampling point">
           <option v-for="t in cmp_timeseries" :key="t.value" :value="t.value">{{ t.label }}</option>
           <option v-if="cmp_timeseries.length == 0" :value="0" disabled>No sampling points found for time period</option>
         </select>
@@ -509,8 +521,8 @@ const getRowId = (params) => String(params.data.id);
     <div v-show="showPlotAndTable" class="h-full flex flex-col gap-4 mt-4">
       <container class="p-4 h-80">
         <div class="px-2 flex w-fit gap-2">
-          <div class="font-bold self-center flex-1 cursor-pointer" @click="showValidOnly = !showValidOnly">Show only valid values</div>
-          <input type="checkbox" v-model="showValidOnly" class="self-center" />
+          <label for="validate-valid-only" class="font-bold self-center flex-1 cursor-pointer">Show only valid values</label>
+          <input id="validate-valid-only" type="checkbox" v-model="showValidOnly" class="self-center" />
         </div>
         <canvas id="chart" class="h-64!"></canvas>
       </container>

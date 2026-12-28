@@ -227,7 +227,6 @@ const linkTicked = async () => {
     adding.value = false;
     await loadLinks();
   } catch {
-    Eventy.hideMessage();
     // Request already surfaced the server message, naming the method that failed.
   } finally {
     saving.value = false;
@@ -238,7 +237,7 @@ const linkTicked = async () => {
 <template>
   <confirm :show="!!confirmDelete" title="Delete link"
            text="Deleting a link says it never happened, and the next compliance recalculation drops its CAM rows for every year — including years already submitted. If this method has stopped assessing the regime, edit the link and set Valid To instead. Delete anyway?"
-           @close="confirmDelete = null" @ok="doDelete" />
+           ok-text="Delete" danger @close="confirmDelete = null" @ok="doDelete" />
 
   <popup :show="show" :title="title" class="w-[72rem] max-w-[95%] h-[80vh]"
          body-class="flex-1 min-h-0 flex flex-col" @on-close="emit('close')">
@@ -284,13 +283,13 @@ const linkTicked = async () => {
                 </td>
                 <td class="p-1.5">{{ link.assessment_method_kind }}</td>
                 <td class="p-1.5">
-                  <select class="select w-full" v-model="draft.assessmenttype">
+                  <select class="select w-full" v-model="draft.assessmenttype" aria-label="Assessment type">
                     <option v-for="t in editTypes" :key="t.value" :value="t.value">{{ t.label }}</option>
                   </select>
                 </td>
-                <td class="p-1.5 w-44"><DatetimePicker v-model="draft.from_time" /></td>
-                <td class="p-1.5 w-44"><DatetimePicker v-model="draft.to_time" /></td>
-                <td class="p-1.5"><input class="input w-full" v-model="draft.assessmentmethodedescription" /></td>
+                <td class="p-1.5 w-44"><DatetimePicker v-model="draft.from_time" aria-label="Valid from" /></td>
+                <td class="p-1.5 w-44"><DatetimePicker v-model="draft.to_time" aria-label="Valid to" /></td>
+                <td class="p-1.5"><input class="input w-full" v-model="draft.assessmentmethodedescription" aria-label="Description" /></td>
                 <td class="p-1.5 whitespace-nowrap">
                   <button class="button" @click="saveEdit"
                           :disabled="!editTypes.some((t) => t.value === draft.assessmenttype)">Save</button>
@@ -330,26 +329,26 @@ const linkTicked = async () => {
 
       <div class="flex gap-3 items-end mb-2 shrink-0 flex-wrap">
         <div>
-          <div class="font-bold text-sm">Assessment type</div>
-          <select class="select w-52" v-model="addType">
+          <label for="assessmentregimes-linkedmethods-assessment-type" class="block font-bold text-sm">Assessment type</label>
+          <select id="assessmentregimes-linkedmethods-assessment-type" class="select w-52" v-model="addType">
             <option v-for="t in assessmentTypes" :key="t.value" :value="t.value">{{ t.label }}</option>
           </select>
         </div>
         <div>
-          <div class="font-bold text-sm">Search</div>
-          <input class="input w-56" v-model="search" placeholder="station, id or reference" />
+          <label for="assessmentregimes-linkedmethods-search" class="block font-bold text-sm">Search</label>
+          <input id="assessmentregimes-linkedmethods-search" class="input w-56" v-model="search" placeholder="station, id or reference" />
         </div>
         <div class="w-44">
-          <div class="font-bold text-sm">Valid from</div>
-          <DatetimePicker v-model="addFrom" />
+          <label for="assessmentregimes-linkedmethods-valid-from" class="block font-bold text-sm">Valid from</label>
+          <DatetimePicker id="assessmentregimes-linkedmethods-valid-from" v-model="addFrom" />
         </div>
         <div class="w-44">
-          <div class="font-bold text-sm">Valid to</div>
-          <DatetimePicker v-model="addTo" />
+          <label for="assessmentregimes-linkedmethods-valid-to" class="block font-bold text-sm">Valid to</label>
+          <DatetimePicker id="assessmentregimes-linkedmethods-valid-to" v-model="addTo" />
         </div>
         <div class="flex-1 min-w-48">
-          <div class="font-bold text-sm">Description</div>
-          <input class="input w-full" v-model="addDescription" placeholder="optional, applied to every new link" />
+          <label for="assessmentregimes-linkedmethods-description" class="block font-bold text-sm">Description</label>
+          <input id="assessmentregimes-linkedmethods-description" class="input w-full" v-model="addDescription" placeholder="optional, applied to every new link" />
         </div>
       </div>
 
@@ -358,7 +357,7 @@ const linkTicked = async () => {
           <thead class="bg-nord6 sticky top-0">
             <tr class="text-left">
               <th class="p-1.5 w-8">
-                <input type="checkbox" :checked="allVisibleTicked" @change="toggleAll" title="Tick every listed row" />
+                <input type="checkbox" :checked="allVisibleTicked" @change="toggleAll" title="Tick every listed row" aria-label="Tick every listed row" />
               </th>
               <th class="p-1.5">Station / model</th>
               <th class="p-1.5">Id</th>
@@ -373,7 +372,7 @@ const linkTicked = async () => {
             </tr>
             <tr v-for="r in candidateRows" :key="r.key" class="border-t border-nord5 cursor-pointer hover:bg-nord6"
                 @click="toggle(r.key)">
-              <td class="p-1.5"><input type="checkbox" :checked="ticked.has(r.key)" @click.stop="toggle(r.key)" /></td>
+              <td class="p-1.5"><input type="checkbox" :checked="ticked.has(r.key)" :aria-label="`Select ${r.key}`" @click.stop="toggle(r.key)" /></td>
               <td class="p-1.5">{{ r.label }}</td>
               <td class="p-1.5 font-mono">{{ r.id }}</td>
               <td class="p-1.5 font-mono">{{ r.detail ?? "" }}</td>

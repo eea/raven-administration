@@ -28,7 +28,7 @@ const notificationsColumns = [
     headerName: "",
     width: 40,
     maxWidth: 40,
-    cellRenderer: (params) => `<input type="checkbox" ${params.value ? "checked" : ""} disabled />`
+    cellRenderer: (params) => `<input type="checkbox" aria-label="${params.value ? "Yes" : "No"}" ${params.value ? "checked" : ""} disabled />`
   },
   { field: "name", headerName: "Name", flex: 1 },
   { field: "emails", headerName: "Emails", flex: 2 }
@@ -100,7 +100,7 @@ const onOpenErrorPopup = (msg) => {
 <template>
   <common-layout>
     <popup :show="showErrorPopup" title="Notifications error" @on-close="onCloseErrorPopup">{{ errorMessage }}</popup>
-    <confirm :show="showConfirm" title="Delete" text="Are you sure you want to delete the notification?" @close="onCloseCrud" @ok="onSaveDelete" />
+    <confirm :show="showConfirm" title="Delete notification" :text="`Are you sure you want to delete ${selectedRow?.name}?`" ok-text="Delete" danger @close="onCloseCrud" @ok="onSaveDelete" />
     <Crud :data="selectedRow" :sampling-points="samplingPoints" :show="showCrud" @on-close="onCloseCrud" />
     <tool-bar title="Notifications" :show-add="true" :show-download="false" :show-filter="false" @add-click="onOpenCrud" />
 
@@ -132,7 +132,7 @@ const onOpenErrorPopup = (msg) => {
           <td>{{ p.smtp_server }}</td>
           <td>{{ p.status }}</td>
           <td>
-            <IconError v-if="p.error_message" class="text-nord11 text-lg cursor-pointer" @click="onOpenErrorPopup(p.error_message || 'No error message available')" />
+            <button v-if="p.error_message" type="button" title="Show the error" aria-label="Show the error" @click="onOpenErrorPopup(p.error_message)"><IconError class="text-nord11 text-lg" /></button>
           </td>
         </tr>
       </table>

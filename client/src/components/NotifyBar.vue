@@ -34,14 +34,18 @@ const tone = computed(() => {
 });
 </script>
 <template>
-  <div class="transition-all ease-[cubic-bezier(.2,.8,.2,1)] fixed bottom-5 max-w-[calc(100vw-2rem)] rounded-xl shadow-pop ring-1 ring-nord0/8 z-[9999] bg-white flex items-center gap-3 pl-3 pr-2 py-2.5 overflow-hidden" :class="cls">
+  <!-- Read aloud by screen readers. Always on the page: a region added together with its
+       text is not announced. -->
+  <div class="sr-only" role="status">{{ notify.type == "error" ? "" : notify.msg }}</div>
+  <div class="sr-only" role="alert">{{ notify.type == "error" ? notify.msg : "" }}</div>
+  <div :inert="!show" class="transition-all ease-[cubic-bezier(.2,.8,.2,1)] fixed bottom-5 max-w-[calc(100vw-2rem)] rounded-xl shadow-pop ring-1 ring-nord0/8 z-[9999] bg-white flex items-center gap-3 pl-3 pr-2 py-2.5 overflow-hidden" :class="cls">
     <div class="absolute left-0 top-0 bottom-0 w-1" :class="tone.bar"></div>
     <div class="grid place-items-center size-8 rounded-full shrink-0 ml-1" :class="tone.icon">
       <icon-error v-if="notify.type == 'error' || notify.type == 'warning'" class="text-lg" />
       <icon-loading v-else-if="notify.type == 'loading'" class="text-lg animate-spin" />
       <icon-success v-else class="text-lg" />
     </div>
-    <div class="pr-2 text-[0.95rem] text-nord1 font-medium">{{ notify.msg }}</div>
+    <div aria-hidden="true" class="pr-2 text-[0.95rem] text-nord1 font-medium">{{ notify.msg }}</div>
     <button class="grid place-items-center size-7 rounded-md text-nord3 hover:bg-nord6 hover:text-nord0 shrink-0" aria-label="Dismiss" @click="close()">
       <icon-close class="text-sm" />
     </button>
